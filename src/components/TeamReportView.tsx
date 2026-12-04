@@ -1,0 +1,198 @@
+'use client';
+import { useState } from 'react';
+import type { TeamReport } from '@/lib/team/analysis';
+import type { TeamSet } from '@/lib/team/paste';
+import type { TeamReview } from '@/lib/llm/teamReview';
+import { useAiStatus } from '@/lib/hooks/useAiStatus';
+import { AiSetupNote, Spinner, Sprite } from './ui';
+
+const cellColor = (m: number) =>
+  m === 0 ? 'bg-ink text-on-ink' : m >= 4 ? 'bg-g-blunder text-on-ink font-semibold' : m >= 2 ? 'bg-g-blunder/25' : m <= 0.25 ? 'bg-g-best/45' : m < 1 ? 'bg-g-best/20' : 'bg-transparent';
+const cellText = (m: number) => (m === 1 ? '' : m === 0 ? '0' : m === 0.5 ? '½' : m === 0.25 ? '¼' : `${m}`);
+const FINDING_TONE = { bad: 'bg-g-blunder', warn: 'bg-g-inacc', good: 'bg-g-best' } as const;
+const FINDING_SR = { bad: 'Problem:', warn: 'Watch out:', good: 'Strength:' } as const;
+
+export function TeamReportView({ report, team, onAdd }: { report: TeamReport; team: TeamSet[]; onAdd?: (species: string) => void }) {
+  return (
+    <div className="space-y-8">
+      <h2 className="display text-3xl">How this team looks</h2>
+      <div className="grid gap-8 lg:grid-cols-2">
+        <div className="space-y-6">
+          <section>
+            <h3 className="heading mb-2 text-lg">At a glance</h3>
+            <ul className="space-y-1.5">
+              {report.findings.map((f, i) => (
+                <li key={i} className="flex items-baseline gap-2">
+                  <span className={`h-2.5 w-5 shrink-0 translate-y-px rounded-sm ${FINDING_TONE[f.level]}`} aria-hidden />
+                  <span className="sr-only">{FINDING_SR[f.level]}</span>
+                  <span>{f.text}</span>
+                </li>
+              ))}
+            </ul>
+            {report.archetype.length > 0 && <p className="mt-3 text-sm text-muted">Style: {report.archetype.join(', ')}.</p>}
+          </section>
+
+          {report.threats.length > 0 && (
+            <section>
+              <h3 className="heading mb-2 text-lg">Biggest threats</h3>
+              <ul className="space-y-2">
+                {report.threats.slice(0, 4).map(t => (
+                  <li key={t.species} className="flex items-center gap-3">
+                    <Sprite species={t.species} size={48} />
+                    <div className="text-sm">
+                      <div className="font-semibold">{t.species}</div>
+                      <div className="text-muted">
+                        {t.ohkos > 0 ? `Can knock out ${t.ohkos} of your Pokémon in one hit. ` : 'Hits your team hard. '}
+                        {t.answer && t.answer.ko >= 0.5 ? `${t.answer.by}'s ${t.answer.move} can knock it out.` : t.answer ? `Your best hit is ${t.answer.by}'s ${t.answer.move} (${t.answer.range}).` : 'Nothing on your team hurts it much.'}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {report.suggestions.length > 0 && (
+            <section>
+              <h3 className="heading mb-2 text-lg">Pokémon that would help</h3>
+              <ul className="space-y-2">
+                {report.suggestions.map(s => (
+                  <li key={s.species} className="flex items-center gap-3 text-sm">
+                    <Sprite species={s.species} size={40} />
+                    <div className="flex-1"><div className="font-semibold">{s.species}</div><div className="text-muted first-letter:uppercase">{s.reason}</div></div>
+                    {onAdd && <button className="btn-ghost !py-1" onClick={() => onAdd(s.species)}>Add</button>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+
+        <CoachRead report={report} team={team} />
+      </div>
+
+      <section className="space-y-2">
+        <h3 className="heading text-lg">The details</h3>
+        <details className="card">
+          <summary className="cursor-pointer font-medium">Stats and speed at level 50</summary>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-xs text-muted"><tr><th className="text-left">Pokémon</th><th>HP</th><th>Atk</th><th>Def</th><th>SpA</th><th>SpD</th><th>Speed</th><th>Speed in Tailwind</th></tr></thead>
+              <tbody>
+                {report.members.map(m => (
+                  <tr key={m.species} className="border-t border-line">
+                    <td className="py-1"><Sprite species={m.species} size={32} /> {m.species}</td>
+                    {(['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const).map(s => <td key={s} className="text-center tabular-nums">{m.stats[s]}</td>)}
+                    <td className="text-center tabular-nums text-muted">{m.speed.tailwind}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+        <details className="card">
+          <summary className="cursor-pointer font-medium">Type chart: which attacks hurt which Pokémon</summary>
+          <p className="mt-2 text-sm text-muted">Red means that attack type does extra damage, green means reduced, dark means no effect.</p>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead><tr><th className="text-left text-muted">Attack type</th>{report.members.map(m => <th key={m.species}><Sprite species={m.species} size={28} /></th>)}<th className="text-muted">Weak</th><th className="text-muted">Resist</th></tr></thead>
+              <tbody>
+                {report.defense.map(r => (
+                  <tr key={r.type} className="border-t border-line/50">
+                    <td className="py-0.5">{r.type}</td>
+                    {r.perMember.map((m, i) => <td key={i} className={`text-center ${cellColor(m)}`}>{cellText(m)}</td>)}
+                    <td className={`text-center ${r.weak >= 3 ? 'font-bold text-bad' : ''}`}>{r.weak}</td>
+                    <td className="text-center">{r.resist + r.immune}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+        <details className="card">
+          <summary className="cursor-pointer font-medium">Against the {report.meta.length} most used Pokémon</summary>
+          <p className="mt-2 text-sm text-muted">Each on its most common set. &ldquo;Your best hit&rdquo; is your strongest attack on it; the numbers are its strongest hit on each of your Pokémon, as % of their HP.</p>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="text-muted"><tr><th className="text-left">Pokémon</th><th className="text-left">Your best hit</th>{report.members.map(m => <th key={m.species}><Sprite species={m.species} size={28} /></th>)}<th className="text-left">Speed</th></tr></thead>
+              <tbody>
+                {report.meta.map(row => (
+                  <tr key={row.species} className={`border-t border-line/50 ${report.threats.some(t => t.species === row.species) ? 'bg-g-blunder/8' : ''}`}>
+                    <td className="py-1" title={row.set}><Sprite species={row.species} size={28} /> {row.species} <span className="text-muted">{(row.usage * 100).toFixed(1)}%</span></td>
+                    <td>{row.answer ? <span>{row.answer.by} {row.answer.move} <span className="text-muted">{row.answer.range}</span>{row.answer.ko >= 0.5 && <span className="text-good"> knocks out</span>}</span> : <span className="text-bad">none</span>}</td>
+                    {row.threatTo.map(t => (
+                      <td key={t.to} className={`text-center tabular-nums ${t.ko >= 0.5 ? 'bg-g-blunder/35 font-semibold' : t.maxPct >= 50 ? 'bg-g-blunder/12' : ''}`} title={t.move}>{t.maxPct}</td>
+                    ))}
+                    <td className="text-muted">{row.speedVs}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+    </div>
+  );
+}
+
+function CoachRead({ report, team }: { report: TeamReport; team: TeamSet[] }) {
+  const ai = useAiStatus();
+  const [review, setReview] = useState<TeamReview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  async function ask() {
+    setLoading(true); setError('');
+    try {
+      const res = await fetch('/api/team-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ team, report }) });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      setReview(j.review);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setLoading(false); }
+  }
+
+  return (
+    <section className="card space-y-4 self-start !p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="heading text-lg">Coach&apos;s read</h3>
+        {ai?.configured && <button className="btn-ghost" disabled={loading} onClick={ask}>{review ? 'Ask again' : 'Get a coach’s read'}</button>}
+      </div>
+      {ai && !ai.configured && <AiSetupNote help={ai.help ?? ''} />}
+      {loading && <Spinner label="Reading your team" />}
+      {error && <p className="text-sm text-bad">{error}</p>}
+      {!review && ai?.configured && !loading && <p className="text-sm text-muted">An AI coach explains the checks above in plain words: how to play the team, what to lead with, and what to change.</p>}
+      {review && (
+        <div className="space-y-4">
+          <p className="text-lg leading-snug">{review.verdict}</p>
+          <div><h4 className="font-semibold">How to win with it</h4><p className="leading-relaxed text-muted">{review.gamePlan}</p></div>
+          {review.leads.length > 0 && (
+            <div>
+              <h4 className="font-semibold">Leads to try</h4>
+              <ul className="mt-1 space-y-2 text-sm">
+                {review.leads.map((l, i) => (
+                  <li key={i} className="flex items-center gap-2">
+                    <span className="flex shrink-0">{l.pair.map(p => <Sprite key={p} species={p} size={36} />)}</span>
+                    <span><span className="font-medium">{l.pair.join(' + ')}:</span> <span className="text-muted">{l.why}</span></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {review.watchOut.length > 0 && (
+            <div>
+              <h4 className="font-semibold">Playing around threats</h4>
+              <ul className="mt-1 space-y-1 text-sm">{review.watchOut.map((w, i) => <li key={i}><span className="font-medium">{w.threat}:</span> <span className="text-muted">{w.plan}</span></li>)}</ul>
+            </div>
+          )}
+          {review.tweaks.length > 0 && (
+            <div>
+              <h4 className="font-semibold">Changes worth trying</h4>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">{review.tweaks.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

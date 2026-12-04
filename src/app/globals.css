@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+/* Day is Solrock, night is Lunatone: the toggle sets data-theme on <html>. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/*
+ * Coach's sheet: navy ink on cool paper. Colour is reserved for meaning —
+ * grades borrow the in-game HP bar scale, cobalt marks what was actually played.
+ */
+@theme {
+  --color-paper: #f2f4f7;
+  --color-panel: #ffffff;
+  --color-panel2: #e9edf2;
+  --color-line: #ccd3de;
+  --color-ink: #17203a;
+  --color-on-ink: #ffffff;
+  --color-muted: #59637a;
+  --color-accent: #2b4fd8;
+  --color-good: #1f9248;
+  --color-warn: #b98600;
+  --color-bad: #c92c3a;
+  --color-luck: #7a4fc9;
+
+  --color-g-best: #1f9248;
+  --color-g-good: #74a82a;
+  --color-g-inacc: #d8a000;
+  --color-g-mistake: #de6b1a;
+  --color-g-blunder: #c92c3a;
+  --color-g-none: #b7bfcc;
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Night: a deep indigo sky rather than black; grades brighten a step to hold contrast. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #121a33;
+  --color-panel: #1a2342;
+  --color-panel2: #232d52;
+  --color-line: #36426e;
+  --color-ink: #e6eaf5;
+  --color-on-ink: #121a33;
+  --color-muted: #9aa5c4;
+  --color-accent: #8fa8ff;
+  --color-good: #4cc47c;
+  --color-warn: #e8bb3c;
+  --color-bad: #ff7380;
+  --color-luck: #b597f2;
+
+  --color-g-best: #36ad60;
+  --color-g-good: #8fc23e;
+  --color-g-inacc: #e2b21c;
+  --color-g-mistake: #ec7f30;
+  --color-g-blunder: #e24a5c;
+  --color-g-none: #4b577d;
+}
+
+html, body { background: var(--color-paper); color: var(--color-ink); }
+body { font-feature-settings: "tnum" 1; }
+
+/* Expanded heavy Archivo for headings: the type is the voice of the page. */
+.display { font-stretch: 125%; font-weight: 800; letter-spacing: -0.01em; line-height: 1.05; }
+.heading { font-stretch: 112%; font-weight: 700; letter-spacing: -0.005em; }
+
+.card { @apply rounded-md border border-line bg-panel p-4; }
+.btn { @apply rounded-md bg-ink px-4 py-2 text-sm font-semibold text-on-ink hover:bg-ink/85 disabled:opacity-40; }
+.btn-ghost { @apply rounded-md border border-line bg-panel px-3 py-1.5 text-sm text-ink hover:border-ink disabled:opacity-40; }
+.input { @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm text-ink outline-none focus:border-ink; }
+.label { @apply mb-1 block text-sm font-medium text-muted; }
+.chip { @apply inline-flex items-center gap-1 rounded border border-line bg-panel px-1.5 py-0.5 text-xs; }
+
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

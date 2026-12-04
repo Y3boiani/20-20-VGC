@@ -1,0 +1,69 @@
+{
+  "fittedOn": "gen9championsvgc2026regmd: 298 replays (59 held out), 2026-12-04",
+  "params": {
+    "beliefEps": 0.04,
+    "foeTemp": 1,
+    "foeKo": 0.75,
+    "protectBase": 0,
+    "protectThreat": 0.45,
+    "protectCap": 0.55,
+    "protectChain": 0.4,
+    "fakeOutBoost": 3,
+    "popWeight": 0.8,
+    "eqTemp": 8,
+    "win": {
+      "features": [
+        "mons",
+        "hp",
+        "tailwind",
+        "gimmick",
+        "status",
+        "boosts"
+      ],
+      "weights": [
+        0.3885,
+        0.5561,
+        -0.0011,
+        -0.1645,
+        0.0478,
+        0.0723
+      ]
+    }
+  },
+  "report": {
+    "win": {
+      "heldOutTurns": 916,
+      "logLossOld": 0.6677,
+      "logLossFitted": 0.6562
+    },
+    "items": {
+      "heldOutItems": 215,
+      "logLossBefore": 0.7424,
+      "logLossAfter": 0.7424,
+      "coverage": 0.4415
+    },
+    "opponent": {
+      "before": {
+        "logLoss": 2.9128,
+        "brier": 0.9582,
+        "top1": 0.2507,
+        "covered": 0.6816,
+        "n": 1476
+      },
+      "population": {
+        "logLoss": 2.8462,
+        "brier": 0.9026,
+        "top1": 0.2622,
+        "covered": 0.6768,
+        "n": 1476
+      },
+      "final": {
+        "logLoss": 2.7988,
+        "brier": 0.8939,
+        "top1": 0.2771,
+        "covered": 0.6863,
+        "n": 1476
+      }
+    }
+  }
+}
