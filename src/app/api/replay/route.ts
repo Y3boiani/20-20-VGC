@@ -35,7 +35,7 @@ export async function POST(req: Request) {
         id: parsed.id, formatId: format.id, preview: parsed.preview, leads: parsed.leads,
         // Each player's own four (they always know what they brought); used for their bench.
         team: Object.fromEntries((['p1', 'p2'] as SideID[]).map(side => [side,
-          parsed.brought[side].map(key => ({ key, species: parsed.ownSets[side][key]?.species ?? key.split(':').slice(1).join(':') }))])),
+          parsed.brought[side].map(key => ({ key, species: parsed.ownSets[side][key]?.species ?? key.split(':').slice(1).join(':'), item: parsed.ownSets[side][key]?.item || undefined }))])),
         turns: parsed.turns.map(t => ({ turn: t.turn, log: t.log, before: t.before, after: t.after, actions: t.actions })),
       },
     });

@@ -1,4 +1,5 @@
 import fs from 'fs/promises';
+import { usualRoles, type RoleId } from './team/roles';
 import path from 'path';
 import { FORMATS, type VGCFormat } from './formats';
 import { fetchMonth, type Dist, type Spread, type UsageData } from './usage';
@@ -40,6 +41,8 @@ export interface MetaMon {
   teammates: Dist;
   set: SetSpec;
   speed: MetaSpeed | null;
+  /** Roles its usual set covers (moves on 30%+ of sets, most common ability). */
+  roles: RoleId[];
 }
 
 export interface MetaCore {
@@ -148,6 +151,7 @@ export async function buildMeta(format: VGCFormat): Promise<Meta | null> {
       teammates: u.teammates.slice(0, 8),
       set,
       speed: speedOf(set, u.items.find(([k]) => k === 'Choice Scarf')?.[1] ?? 0),
+      roles: usualRoles(gen, u.moves, u.abilities),
     };
   });
 

@@ -22,8 +22,8 @@ export function Sparkline({ values, months, width = 72, height = 22 }: { values:
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Usage by month: ${title}`}>
       <title>{title}</title>
-      <polyline points={pts.map(p => `${x(p.i)},${y(p.v)}`).join(' ')} fill="none" stroke="var(--color-accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x(last.i)} cy={y(last.v)} r={2.5} fill="var(--color-accent)" stroke="var(--color-panel)" strokeWidth={1.5} />
+      <polyline points={pts.map(p => `${x(p.i)},${y(p.v)}`).join(' ')} fill="none" stroke="var(--color-info)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={x(last.i)} cy={y(last.v)} r={2.5} fill="var(--color-info)" stroke="var(--color-panel)" strokeWidth={1.5} />
     </svg>
   );
 }
@@ -57,9 +57,9 @@ export function TrendChart({ mon, months }: { mon: MetaMon; months: string[] }) 
         ))}
         {months.map((m, i) => <text key={m} x={x(i)} y={H - 6} textAnchor="middle" fontSize={10} fill="var(--color-muted)">{MONTH[Number(m.slice(5, 7)) - 1]}</text>)}
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="var(--color-muted)" strokeWidth={1} />}
-        <polyline points={segs} fill="none" stroke="var(--color-accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        <polyline points={segs} fill="none" stroke="var(--color-info)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {vals.map((v, i) => v !== null && (
-          <circle key={i} cx={x(i)} cy={y(v)} r={i === h ? 5 : 4} fill="var(--color-accent)" stroke="var(--color-panel)" strokeWidth={2} />
+          <circle key={i} cx={x(i)} cy={y(v)} r={i === h ? 5 : 4} fill="var(--color-info)" stroke="var(--color-panel)" strokeWidth={2} />
         ))}
         {/* Hit areas wider than the marks: one column per month. */}
         {months.map((m, i) => (
@@ -86,7 +86,7 @@ export function SpeedTiers({ mons, onPick }: { mons: MetaMon[]; onPick: (name: s
   const at = (v: number) => `${Math.min(100, (v * k / hi) * 100)}%`;
   const toggle = (on: boolean, set: (v: boolean) => void, label: string) => (
     <button type="button" aria-pressed={on} onClick={() => set(!on)}
-      className={`rounded-md border px-3 py-1.5 text-sm ${on ? 'border-ink bg-ink text-on-ink' : 'border-line bg-panel text-ink hover:border-ink'}`}>{label}</button>
+      className={`rounded-md border px-3 py-1.5 text-sm ${on ? 'border-accent bg-accent text-on-accent' : 'border-line bg-panel text-ink hover:border-accent'} transition-colors active:scale-[0.97]`}>{label}</button>
   );
   return (
     <div className="space-y-3">
@@ -108,9 +108,9 @@ export function SpeedTiers({ mons, onPick }: { mons: MetaMon[]; onPick: (name: s
               <td className="w-14 py-1 pr-3 text-right font-semibold tabular-nums">{Math.floor(s.common * k)}</td>
               <td className="py-1" title={`${m.name}: ${Math.floor(s.min * k)} slowest, ${Math.floor(s.common * k)} common, ${Math.floor(s.max * k)} fastest${s.scarf >= 0.05 ? `; ${pct(s.scarf, 0)} run Choice Scarf (${Math.floor(s.common * 1.5 * k)})` : ''}`}>
                 <div className="relative h-4">
-                  <div className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent/30" style={{ left: at(s.min), width: `calc(${at(s.max)} - ${at(s.min)})` }} />
-                  <div className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-accent" style={{ left: at(s.common) }} />
-                  {s.scarf >= SCARF_MIN && <div className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-panel" style={{ left: at(s.common * 1.5) }} />}
+                  <div className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-info/30" style={{ left: at(s.min), width: `calc(${at(s.max)} - ${at(s.min)})` }} />
+                  <div className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-info" style={{ left: at(s.common) }} />
+                  {s.scarf >= SCARF_MIN && <div className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-info bg-panel" style={{ left: at(s.common * 1.5) }} />}
                 </div>
               </td>
               <td className="hidden w-20 py-1 pl-2 text-right text-xs text-muted tabular-nums sm:table-cell">{s.scarf >= 0.05 ? `${pct(s.scarf, 0)} Scarf` : ''}</td>

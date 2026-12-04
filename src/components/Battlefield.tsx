@@ -2,6 +2,7 @@
 import type { Board, BoardMon } from '@/lib/replay/feed';
 import type { SideID } from '@/lib/replay/types';
 import { Sprite } from './ui';
+import { ItemIcon } from './ItemIcon';
 import { baseSpriteId, spriteId } from '@/lib/sprites';
 
 const id = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -34,13 +35,29 @@ function hpColour(hp: number) {
 const STATUS_LABEL: Record<string, string> = { brn: 'BRN', par: 'PAR', slp: 'SLP', psn: 'PSN', tox: 'TOX', frz: 'FRZ' };
 const BOOST_LABEL: Record<string, string> = { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe', accuracy: 'Acc', evasion: 'Eva' };
 
-/** The name plate: name, HP bar (with an optional faded "might lose" range), status and boosts. */
-function Plate({ m, range }: { m: BoardMon; range?: { low: number } }) {
+/** An item on a name plate: revealed, your own, or the engine's guess (faded, with its chance). */
+export interface PlateItem { item: string; known: boolean; p?: number; gone?: boolean }
+
+function PlateItemIcon({ it }: { it: PlateItem }) {
+  const title = it.gone ? `${it.item} (used up or lost)` : it.known ? it.item : `Probably ${it.item} (${Math.round((it.p ?? 0) * 100)}%)`;
+  return (
+    <span className={`relative inline-flex ${it.known && !it.gone ? '' : 'opacity-45'}`} title={title}>
+      <ItemIcon item={it.item} size={18} title={title} />
+      {!it.known && <span className="absolute -right-1 -top-1 text-[9px] font-bold leading-none text-muted" aria-hidden>?</span>}
+    </span>
+  );
+}
+
+/** The name plate: name, item, HP bar (with an optional faded "might lose" range), status and boosts. */
+function Plate({ m, range, item }: { m: BoardMon; range?: { low: number }; item?: PlateItem }) {
   const low = range ? Math.max(0, Math.min(m.hp, range.low)) : m.hp;
   return (
     <div className="w-full min-w-0 rounded-md border border-line bg-panel/90 px-2 py-1 shadow-sm sm:w-48">
       <div className="flex items-baseline justify-between gap-1">
-        <span className="truncate text-sm font-semibold">{m.species}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="truncate text-sm font-semibold">{m.species}</span>
+          {item && <PlateItemIcon it={item} />}
+        </span>
         <span className="text-xs tabular-nums text-muted">{m.fainted ? 'fainted' : `${Math.round(m.hp)}%`}</span>
       </div>
       <div className="relative mt-0.5 h-2 overflow-hidden rounded-sm bg-panel2" aria-hidden>
@@ -57,11 +74,11 @@ function Plate({ m, range }: { m: BoardMon; range?: { low: number } }) {
   );
 }
 
-function Slot({ m, back, range }: { m: BoardMon | null; back: boolean; range?: { low: number } }) {
+function Slot({ m, back, range, item }: { m: BoardMon | null; back: boolean; range?: { low: number }; item?: PlateItem }) {
   if (!m) return <div className="h-36 w-full sm:w-48" />;
   return (
     <div className={`flex min-w-0 flex-col items-center gap-1 ${back ? 'flex-col-reverse' : ''}`}>
-      <Plate m={m} range={range} />
+      <Plate m={m} range={range} item={item} />
       <BattleSprite species={m.species} back={back} faded={m.fainted} />
     </div>
   );
@@ -100,10 +117,12 @@ function Bench({ label, mons }: { label: string; mons: BenchMon[] }) {
  * The battle from one seat: their two Pokémon at the top facing you, yours at the bottom from
  * behind, the field in between, both benches underneath.
  */
-export function Battlefield({ board, me, myBench, theirBench, ranges, caption }: {
+export function Battlefield({ board, me, myBench, theirBench, ranges, items, caption }: {
   board: Board; me: SideID; myBench: BenchMon[]; theirBench: BenchMon[];
   /** Optional faded "might be this low" HP per Pokémon (for the replayed alternative). */
   ranges?: Record<string, { low: number }>;
+  /** Item per Pokémon key, for the name plates. */
+  items?: Record<string, PlateItem>;
   caption?: string;
 }) {
   const foe: SideID = me === 'p1' ? 'p2' : 'p1';
@@ -116,20 +135,20 @@ export function Battlefield({ board, me, myBench, theirBench, ranges, caption }:
   const conds = (s: SideID) => board.conditions[s].map(c => COND_LABEL[c] ?? c);
   return (
     <figure className="space-y-2">
-      {caption && <figcaption className="inline-block rounded bg-accent px-2 py-0.5 text-xs font-semibold text-on-ink">{caption}</figcaption>}
+      {caption && <figcaption className="inline-block rounded bg-accent px-2 py-0.5 text-xs font-semibold text-on-accent">{caption}</figcaption>}
       <div className="relative overflow-hidden rounded-lg border border-line bg-gradient-to-b from-panel2 via-panel to-panel2 p-3">
         <div className="pointer-events-none absolute right-[8%] top-[30%] h-10 w-[45%] rounded-[50%] bg-ink/5" aria-hidden />
         <div className="pointer-events-none absolute bottom-[14%] left-[6%] h-12 w-[50%] rounded-[50%] bg-ink/5" aria-hidden />
         <div className="relative flex flex-col items-stretch gap-2 sm:flex-row sm:items-start sm:justify-between">
           <Chips items={conds(foe).map(c => `Their ${c}`)} />
           <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-4">
-            {[0, 1].map(s => <Slot key={s} m={mon(board.active[foe][s])} back={false} range={ranges?.[board.active[foe][s] ?? '']} />)}
+            {[0, 1].map(s => <Slot key={s} m={mon(board.active[foe][s])} back={false} range={ranges?.[board.active[foe][s] ?? '']} item={items?.[board.active[foe][s] ?? '']} />)}
           </div>
         </div>
         <div className="relative my-1 flex justify-center"><Chips items={field} /></div>
         <div className="relative flex flex-col items-stretch gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-4">
-            {[0, 1].map(s => <Slot key={s} m={mon(board.active[me][s])} back range={ranges?.[board.active[me][s] ?? '']} />)}
+            {[0, 1].map(s => <Slot key={s} m={mon(board.active[me][s])} back range={ranges?.[board.active[me][s] ?? '']} item={items?.[board.active[me][s] ?? '']} />)}
           </div>
           <Chips items={conds(me).map(c => `Your ${c}`)} />
         </div>

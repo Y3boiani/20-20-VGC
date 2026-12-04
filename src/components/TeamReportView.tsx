@@ -4,7 +4,7 @@ import type { TeamReport } from '@/lib/team/analysis';
 import type { TeamSet } from '@/lib/team/paste';
 import type { TeamReview } from '@/lib/llm/teamReview';
 import { useAiStatus } from '@/lib/hooks/useAiStatus';
-import { AiSetupNote, Spinner, Sprite } from './ui';
+import { AiSetupNote, Spinner, Sprite, TypeChip, TypeChips } from './ui';
 
 const cellColor = (m: number) =>
   m === 0 ? 'bg-ink text-on-ink' : m >= 4 ? 'bg-g-blunder text-on-ink font-semibold' : m >= 2 ? 'bg-g-blunder/25' : m <= 0.25 ? 'bg-g-best/45' : m < 1 ? 'bg-g-best/20' : 'bg-transparent';
@@ -31,6 +31,21 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
             </ul>
             {report.archetype.length > 0 && <p className="mt-3 text-sm text-muted">Style: {report.archetype.join(', ')}.</p>}
           </section>
+
+          {report.roles?.length > 0 && (
+            <section>
+              <h3 className="heading mb-2 text-lg">Role checklist</h3>
+              <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
+                {report.roles.map(r => (
+                  <li key={r.id} className="flex items-start gap-2" title={r.hint}>
+                    <span aria-hidden className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full text-[10px] font-bold ${r.by.length ? 'bg-good text-on-ink' : 'border border-line'}`}>{r.by.length ? '✓' : ''}</span>
+                    <span><span className="font-medium">{r.label}</span><span className="sr-only">{r.by.length ? ': covered' : ': missing'}</span>{' '}
+                      <span className="text-muted">{r.by.length ? r.by.join(', ') : `none (${r.hint})`}</span></span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {report.threats.length > 0 && (
             <section>
@@ -71,6 +86,9 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
         <CoachRead report={report} team={team} />
       </div>
 
+      {report.meta[0]?.hitBy && <MatchupGrid report={report} />}
+      {report.speed?.length > 0 && <SpeedBenchmarks report={report} />}
+
       <section className="space-y-2">
         <h3 className="heading text-lg">The details</h3>
         <details className="card">
@@ -81,7 +99,7 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
               <tbody>
                 {report.members.map(m => (
                   <tr key={m.species} className="border-t border-line">
-                    <td className="py-1"><Sprite species={m.species} size={32} /> {m.species}</td>
+                    <td className="py-1"><span className="flex items-center gap-1.5"><Sprite species={m.species} size={32} /><span>{m.species}<span className="block"><TypeChips types={m.types} size="xs" /></span></span></span></td>
                     {(['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const).map(s => <td key={s} className="text-center tabular-nums">{m.stats[s]}</td>)}
                     <td className="text-center tabular-nums text-muted">{m.speed.tailwind}</td>
                   </tr>
@@ -99,7 +117,7 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
               <tbody>
                 {report.defense.map(r => (
                   <tr key={r.type} className="border-t border-line/50">
-                    <td className="py-0.5">{r.type}</td>
+                    <td className="py-0.5 pr-2"><TypeChip type={r.type} /></td>
                     {r.perMember.map((m, i) => <td key={i} className={`text-center ${cellColor(m)}`}>{cellText(m)}</td>)}
                     <td className={`text-center ${r.weak >= 3 ? 'font-bold text-bad' : ''}`}>{r.weak}</td>
                     <td className="text-center">{r.resist + r.immune}</td>
@@ -132,6 +150,79 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
         </details>
       </section>
     </div>
+  );
+}
+
+const pctOf = (x: number) => `${Math.round(x * 100)}%`;
+
+/** Top 12 meta Pokémon against each member: how hard each side hits the other. */
+function MatchupGrid({ report }: { report: TeamReport }) {
+  const rows = report.meta.slice(0, 12);
+  const tone = (dealt: { pct: number; ko: number }, taken: { maxPct: number; ko: number }) => {
+    const win = dealt.ko >= 0.5 || dealt.pct >= 50;
+    const lose = taken.ko >= 0.5 || taken.maxPct >= 50;
+    return win && !lose ? 'bg-g-best/25' : lose && !win ? 'bg-g-blunder/25' : win && lose ? 'bg-g-inacc/20' : '';
+  };
+  return (
+    <section className="space-y-2">
+      <h3 className="heading text-lg">Matchups against the top 12</h3>
+      <p className="max-w-prose text-sm text-muted">
+        Each cell is one of your Pokémon against one meta Pokémon on its most common set: <strong className="text-ink">your best hit</strong> on it, then <span>its best hit on you</span>, as % of HP.
+        Green: you hit it hard and it doesn&apos;t. Red: the reverse. Yellow: you trade hits.
+      </p>
+      <div className="card overflow-x-auto !p-2">
+        <table className="w-full min-w-[36rem] text-xs">
+          <thead><tr><th className="text-left text-muted">vs</th>{report.members.map(m => <th key={m.species} className="font-normal"><Sprite species={m.species} size={32} /><span className="sr-only">{m.species}</span></th>)}</tr></thead>
+          <tbody>
+            {rows.map(row => (
+              <tr key={row.species} className="border-t border-line/50">
+                <td className="whitespace-nowrap py-1 pr-2"><span className="inline-flex items-center gap-1"><Sprite species={row.species} size={28} />{row.species} <span className="text-muted">{pctOf(row.usage)}</span></span></td>
+                {row.hitBy.map((h, i) => {
+                  const t = row.threatTo[i];
+                  return (
+                    <td key={i} className={`text-center tabular-nums ${tone(h, t)}`}
+                      title={`${h.by}${h.move ? `'s ${h.move}: ${h.pct}%${h.ko >= 0.5 ? ' (likely KO)' : ''}` : ': no damaging move'}
+${row.species}${t.move ? `'s ${t.move}: ${t.maxPct}%${t.ko >= 0.5 ? ' (likely KO)' : ''}` : ': no damaging move'}`}>
+                      <span className="font-semibold">{h.pct}{h.ko >= 0.5 && '✕'}</span>
+                      <span className="text-muted"> / {t.maxPct}{t.ko >= 0.5 && '✕'}</span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted">✕ marks a likely knockout in one hit. Hover a cell for the moves.</p>
+    </section>
+  );
+}
+
+/** Each member's Speed against the meta's common Speeds. */
+function SpeedBenchmarks({ report }: { report: TeamReport }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="heading text-lg">Speed benchmarks</h3>
+      <p className="max-w-prose text-sm text-muted">How much of the meta (weighted by usage, each on its most common spread) each of your Pokémon moves before.</p>
+      <ul className="card space-y-3">
+        {report.speed.map(s => (
+          <li key={s.species} className="grid items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[12rem_1fr]">
+            <span className="flex items-center gap-2"><Sprite species={s.species} size={32} /><span className="font-medium">{s.species}</span><span className="ml-auto tabular-nums text-muted">{s.spe}</span></span>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2" title={`Outspeeds ${pctOf(s.beats)} of the meta`}>
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-panel2"><div className="h-full rounded-full bg-info" style={{ width: pctOf(s.beats) }} /></div>
+                <span className="w-10 text-right tabular-nums">{pctOf(s.beats)}</span>
+              </div>
+              <p className="text-xs text-muted">
+                {pctOf(s.beatsTailwind)} in Tailwind · {pctOf(s.beatsTrickRoom)} first in Trick Room
+                {s.below && <> · just faster than {s.below.species} ({s.below.spe})</>}
+                {s.above && <> · just slower than {s.above.species} ({s.above.spe})</>}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

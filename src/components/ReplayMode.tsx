@@ -8,9 +8,11 @@ import { applyEvent, boardFrom, turnFeed } from '@/lib/replay/feed';
 import {
   GRADE_LABEL, cost, effect, foeSentence, goodLine, hitSentence, itemLines, plainAction, speedLines, whyLine,
 } from '@/lib/plain';
-import { Battlefield, type BenchMon } from './Battlefield';
+import { Battlefield, type BenchMon, type PlateItem } from './Battlefield';
 import { GRADE_FILL, GradeBadge, Verdict } from './ui';
 import { TurnDetails, type ReviewView } from './TurnReview';
+import { TeamSheets } from './TeamSheets';
+import { turnLink } from '@/lib/share';
 
 export interface ReplayTurn { turn: number; log: string[]; before: BattleView; after?: BattleView }
 
@@ -21,18 +23,24 @@ const GOOD = new Set(['Best', 'Good', 'Forced', 'Unknown']);
 const other = (s: SideID): SideID => (s === 'p1' ? 'p2' : 'p1');
 const baseOf = (s: string) => baseSpriteId(s);
 
-export function ReplayMode({ turns, replay, me, team, preview, view, notes }: {
+export function ReplayMode({ turns, replay, me, team, preview, view, notes, replayId, players, onFlip }: {
   turns: TurnAnalysis[];
   replay: ReplayTurn[];
   me: SideID;
-  team: Record<SideID, Array<{ key: string; species: string }>>;
+  team: Record<SideID, Array<{ key: string; species: string; item?: string }>>;
   preview: Record<SideID, string[]>;
   view: ReviewView;
   notes?: Record<number, string>;
+  replayId?: string;
+  players?: Record<SideID, string>;
+  /** Switch to the other player's side; the turn is kept (it lives in the URL hash). */
+  onFlip?: () => void;
 }) {
   const [idx, setIdx] = useState(0);
   const [phase, setPhase] = useState<Phase>('decide');
   const [n, setN] = useState(0);
+  const [auto, setAuto] = useState(false);
+  const [copied, setCopied] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
 
   const t = turns[idx];
@@ -66,10 +74,51 @@ export function ReplayMode({ turns, replay, me, team, preview, view, notes }: {
     return Object.fromEntries(t.cards.best.mons.map(m => [m.key, { low: Math.max(0, m.hp - m.maybe) }]));
   }, [phase, done, t]);
 
+  // Items on the name plates: revealed ones, your own (you always know them), and the engine's
+  // best guess for theirs, from what it believed at the start of the turn.
+  const items = useMemo(() => {
+    if (!raw || !t) return undefined;
+    const out: Record<string, PlateItem> = {};
+    for (const side of ['p1', 'p2'] as SideID[]) {
+      for (const m of Object.values(raw.before.sides[side].mons)) {
+        if (m.item) out[m.key] = { item: m.item, known: true };
+        else if (m.lostItem) out[m.key] = { item: m.lostItem, known: true, gone: true };
+      }
+    }
+    for (const m of team[me]) if (m.item && !out[m.key]) out[m.key] = { item: m.item, known: true };
+    for (const f of t.foes) {
+      const [item, p] = f.belief.items[0] ?? [];
+      if (item && item !== 'none' && !out[f.mon]) out[f.mon] = { item, known: p >= 0.99, p };
+    }
+    return out;
+  }, [raw, t, team, me]);
+
   const go = (i: number, p: Phase = 'decide') => {
     if (i < 0 || i >= turns.length) return;
     setIdx(i); setPhase(p); setN(0);
+    // Keep the turn in the URL so a flip to the other side, a reload or a shared link lands here.
+    history.replaceState(null, '', `${window.location.pathname}${window.location.search}#turn-${turns[i].turn}`);
   };
+
+  // Autoplay: the choice, then the turn, then on to the next one, until the end or any manual step.
+  useEffect(() => {
+    if (!auto) return;
+    if (phase === 'decide') { const tm = setTimeout(() => play('play'), 1200); return () => clearTimeout(tm); }
+    if (phase === 'play' && done) {
+      if (idx >= turns.length - 1) { setAuto(false); return; }
+      const tm = setTimeout(() => go(idx + 1), 1600);
+      return () => clearTimeout(tm);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, phase, done, idx]);
+  const manual = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => { setAuto(false); f(...a); };
+
+  async function copyTurnLink() {
+    if (!replayId || !t) return;
+    await navigator.clipboard.writeText(turnLink(window.location.origin, replayId, me, t.turn));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  }
   const play = (p: Phase) => { setPhase(p); setN(0); };
   const skip = () => setN(events.length);
 
@@ -78,6 +127,7 @@ export function ReplayMode({ turns, replay, me, team, preview, view, notes }: {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') setAuto(false);
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         if (phase === 'decide') play('play');
@@ -128,9 +178,18 @@ export function ReplayMode({ turns, replay, me, team, preview, view, notes }: {
 
   return (
     <section className="space-y-4" ref={boardRef} aria-label="Turn by turn replay">
-      <Timeline turns={turns} idx={idx} go={go} />
+      <div className="flex flex-wrap items-center gap-2">
+        <button className={auto ? 'btn' : 'btn-ghost'} onClick={() => setAuto(a => !a)} aria-pressed={auto}>{auto ? '❚❚ Pause' : '▶ Autoplay the game'}</button>
+        {onFlip && players && (
+          <button className="btn-ghost" onClick={() => { setAuto(false); onFlip(); }} title="Same turn, from the other player's side">
+            ⇄ See {players[foe]}&apos;s view
+          </button>
+        )}
+        {replayId && <button className="btn-ghost" onClick={copyTurnLink}>{copied ? 'Link copied' : 'Copy link to this turn'}</button>}
+      </div>
+      <Timeline turns={turns} idx={idx} go={manual(go)} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr] [&>*]:min-w-0">
-        <Battlefield board={board} me={me} myBench={myBench} theirBench={theirBench} ranges={ranges} caption={caption} />
+        <Battlefield board={board} me={me} myBench={myBench} theirBench={theirBench} ranges={ranges} items={items} caption={caption} />
 
         <aside className="card space-y-4 !p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -160,7 +219,7 @@ export function ReplayMode({ turns, replay, me, team, preview, view, notes }: {
               <WhatYouKnew t={t} />
 
               <div className="flex flex-wrap gap-2 pt-1">
-                <button className="btn" onClick={() => play('play')}>Play turn ▶</button>
+                <button className="btn" onClick={manual(() => play('play'))}>Play turn ▶</button>
                 {canAlt && <button className="btn-ghost" onClick={() => play('alt')}>Replay the stronger play</button>}
               </div>
             </>
@@ -196,16 +255,17 @@ export function ReplayMode({ turns, replay, me, team, preview, view, notes }: {
                 </>
               )}
               <div className="flex flex-wrap gap-2 pt-1">
-                <button className="btn-ghost" onClick={() => play('decide')}>◀ Back to the choice</button>
+                <button className="btn-ghost" onClick={manual(() => play('decide'))}>◀ Back to the choice</button>
                 {phase === 'alt' && <button className="btn-ghost" onClick={() => play('play')}>What really happened</button>}
                 {phase === 'play' && done && canAlt && <button className="btn-ghost" onClick={() => play('alt')}>Replay the stronger play</button>}
-                {idx < turns.length - 1 && <button className="btn" onClick={() => go(idx + 1)}>Next turn ▶</button>}
+                {idx < turns.length - 1 && <button className="btn" onClick={manual(() => go(idx + 1))}>Next turn ▶</button>}
               </div>
             </>
           )}
           <p className="text-xs text-muted">Tip: use ← and → to step through the game.</p>
         </aside>
       </div>
+      <TeamSheets me={me} before={raw.before} preview={preview} team={team} foes={t.foes} players={players} />
       {view === 'detailed' && <div className="card"><TurnDetails t={t} log={raw.log} /></div>}
     </section>
   );

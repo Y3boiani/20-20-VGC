@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getFormat, CURRENT_FORMAT } from '@/lib/formats';
 import { genFor, toID } from '@/lib/dex';
 import { learnableMoves } from '@/lib/team/learnset';
+import { megaStones } from '@/lib/team/draft';
 
 export const runtime = 'nodejs';
 
@@ -24,5 +25,7 @@ export async function GET(req: Request) {
     species: [...gen.species].map(s => s.name).sort(),
     items: [...gen.items].map(i => i.name).sort(),
     natures: [...gen.natures].map(n => n.name).sort(),
+    /** Mega Stone → the species that can use it. */
+    stones: Object.fromEntries(megaStones(gen)),
   });
 }

@@ -1,4 +1,5 @@
 'use client';
+import { Tip } from '@/components/Tip';
 import { useEffect, useMemo, useState } from 'react';
 import type { GameAnalysis } from '@/lib/engine/analyze';
 import type { SideID } from '@/lib/replay/types';
@@ -9,6 +10,7 @@ import { AiSetupNote, Spinner } from '@/components/ui';
 import { GameStrip } from '@/components/GameStrip';
 import { KeyTurns, ViewSwitch, type ReviewView } from '@/components/TurnReview';
 import { ReplayMode, type ReplayTurn } from '@/components/ReplayMode';
+import { RECENT_REPLAYS, rememberReplay, useSaved, type RecentReplay } from '@/lib/saved';
 
 const VIEW_KEY = 'vgc-review-view';
 
@@ -17,7 +19,7 @@ interface ReplayPayload {
   replay: {
     id: string;
     preview: Record<SideID, string[]>;
-    team: Record<SideID, Array<{ key: string; species: string }>>;
+    team: Record<SideID, Array<{ key: string; species: string; item?: string }>>;
     turns: ReplayTurn[];
   };
 }
@@ -39,13 +41,28 @@ export default function ReplayPage() {
   }, []);
   const setView = (v: ReviewView) => { setViewState(v); localStorage.setItem(VIEW_KEY, v); };
 
-  async function analyze() {
+  // Links from the home page, My teams and shared turn links: /replay?r=<id or link>&side=p2#turn-4.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const r = q.get('r');
+    if (!r) return;
+    const s = q.get('side');
+    if (s === 'p1' || s === 'p2') setSide(s);
+    setInput(r);
+    analyze(r);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function analyze(link = input) {
     setLoading(true); setError(''); setData(null); setCommentary({}); setCError('');
     try {
-      const res = await fetch('/api/replay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input, teams }) });
+      const res = await fetch('/api/replay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input: link, teams }) });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
       setData(j);
+      const a: GameAnalysis = j.analysis;
+      rememberReplay({ id: j.replay.id, players: a.players, winner: a.winner ?? null, format: a.formatName, scores: { p1: a.summary.p1.accuracy, p2: a.summary.p2.accuracy } });
+
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setLoading(false); }
   }
@@ -62,6 +79,12 @@ export default function ReplayPage() {
     finally { setCLoading(false); }
   }
 
+  // Keep the address shareable: the replay, whose side, and (from the board) the turn.
+  const replayId = data?.replay.id;
+  useEffect(() => {
+    if (replayId) history.replaceState(null, '', `/replay?r=${encodeURIComponent(replayId)}${side === 'p2' ? '&side=p2' : ''}${window.location.hash}`);
+  }, [replayId, side]);
+
   const turns = useMemo(() => data?.analysis.turns.filter(t => t.perspective === side) ?? [], [data, side]);
   const story = useMemo(() => (data ? gameStory(data.analysis, side) : []), [data, side]);
   const notes = commentary[side];
@@ -71,10 +94,12 @@ export default function ReplayPage() {
     <div className="space-y-10">
       <section className="max-w-3xl space-y-3">
         <h1 className="display text-4xl">Review a game</h1>
+        <Tip id="replay">Each turn starts at your decision. Press “Play turn” to watch what happened, or use the ← and → keys.</Tip>
         <p className="text-muted">Paste a Showdown replay link. Every turn is judged on what the player knew when they chose, not on how it turned out.</p>
         <label className="label" htmlFor="replay-input">Replay link</label>
         <input id="replay-input" className="input" placeholder="https://replay.pokemonshowdown.com/…" value={input}
           onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && input.trim() && !loading) analyze(); }} />
+        <RecentChips onPick={r => { setInput(r); analyze(r); }} />
         <details className="text-sm">
           <summary className="cursor-pointer text-muted hover:text-ink">More options: paste the teams for exact stats</summary>
           <p className="mt-2 text-muted">Optional. Without them, each player&apos;s stats are worked out from the game and usage data.</p>
@@ -88,7 +113,7 @@ export default function ReplayPage() {
           </div>
         </details>
         <div className="flex flex-wrap items-center gap-3 pt-1">
-          <button className="btn" disabled={!input.trim() || loading} onClick={analyze}>Review game</button>
+          <button className="btn" disabled={!input.trim() || loading} onClick={() => analyze()}>Review game</button>
           {loading && <Spinner label="Reading the replay" />}
           {error && <span className="text-sm text-bad">{error}</span>}
         </div>
@@ -131,7 +156,8 @@ export default function ReplayPage() {
 
           <div className="space-y-2">
             <h2 className="heading text-xl">Turn by turn</h2>
-            <ReplayMode key={side} turns={turns} replay={data.replay.turns} me={side} team={data.replay.team}
+            <ReplayMode key={side} turns={turns} replay={data.replay.turns} me={side} team={data.replay.team} replayId={data.replay.id}
+              players={data.analysis.players} onFlip={() => setSide(s => (s === 'p1' ? 'p2' : 'p1'))}
               preview={data.replay.preview} view={view}
               notes={notes ? Object.fromEntries(notes.turns.map(n => [n.turn, n.note])) : undefined} />
           </div>
@@ -147,6 +173,21 @@ export default function ReplayPage() {
   );
 }
 
+function RecentChips({ onPick }: { onPick: (id: string) => void }) {
+  const [recent] = useSaved<RecentReplay[]>(RECENT_REPLAYS, []);
+  if (!recent.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-sm">
+      <span className="text-muted">Recent:</span>
+      {recent.slice(0, 4).map(r => (
+        <button key={r.id} className="chip !py-0.5 transition-colors hover:border-accent" onClick={() => onPick(r.id)} title={r.id}>
+          {r.players.p1} vs {r.players.p2}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function PlayerSwitch({ a, side, setSide }: { a: GameAnalysis; side: SideID; setSide: (s: SideID) => void }) {
   return (
     <div className="grid gap-px overflow-hidden rounded-md border-2 border-ink bg-ink sm:grid-cols-2" role="tablist" aria-label="Whose side to review">
@@ -155,7 +196,7 @@ function PlayerSwitch({ a, side, setSide }: { a: GameAnalysis; side: SideID; set
         const on = side === s;
         return (
           <button key={s} role="tab" aria-selected={on} onClick={() => setSide(s)}
-            className={`flex items-center justify-between gap-4 p-4 text-left ${on ? 'bg-panel' : 'bg-panel2 text-muted hover:text-ink'}`}>
+            className={`flex items-center justify-between gap-4 p-4 text-left ${on ? 'bg-panel shadow-[inset_0_-3px_0_var(--color-accent)]' : 'bg-panel2 text-muted transition-colors hover:text-ink'}`}>
             <div>
               <div className="heading text-xl">{a.players[s]}</div>
               <div className="text-sm text-muted">{a.winner === s ? 'Won' : a.winner ? 'Lost' : 'No result'}{on ? '' : '. Tap to see their side'}</div>

@@ -4,8 +4,9 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /*
- * Coach's sheet: navy ink on cool paper. Colour is reserved for meaning —
- * grades borrow the in-game HP bar scale, cobalt marks what was actually played.
+ * Coach's sheet: navy ink on cool paper. Capture-ball red is the brand accent (actions, links,
+ * selection); cobalt "info" is for data (charts, what was actually played). Grades borrow the
+ * in-game HP bar scale.
  */
 @theme {
   --color-paper: #f2f4f7;
@@ -15,7 +16,10 @@
   --color-ink: #17203a;
   --color-on-ink: #ffffff;
   --color-muted: #59637a;
-  --color-accent: #2b4fd8;
+  --color-accent: #d33a1a;
+  --color-accent-hover: #b02e12;
+  --color-on-accent: #ffffff;
+  --color-info: #2b4fd8;
   --color-good: #1f9248;
   --color-warn: #b98600;
   --color-bad: #c92c3a;
@@ -41,7 +45,10 @@
   --color-ink: #e6eaf5;
   --color-on-ink: #121a33;
   --color-muted: #9aa5c4;
-  --color-accent: #8fa8ff;
+  --color-accent: #ff7a5c;
+  --color-accent-hover: #ff9a82;
+  --color-on-accent: #1a0f0d;
+  --color-info: #8fa8ff;
   --color-good: #4cc47c;
   --color-warn: #e8bb3c;
   --color-bad: #ff7380;
@@ -63,13 +70,20 @@ body { font-feature-settings: "tnum" 1; }
 .heading { font-stretch: 112%; font-weight: 700; letter-spacing: -0.005em; }
 
 .card { @apply rounded-md border border-line bg-panel p-4; }
-.btn { @apply rounded-md bg-ink px-4 py-2 text-sm font-semibold text-on-ink hover:bg-ink/85 disabled:opacity-40; }
-.btn-ghost { @apply rounded-md border border-line bg-panel px-3 py-1.5 text-sm text-ink hover:border-ink disabled:opacity-40; }
-.input { @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm text-ink outline-none focus:border-ink; }
+.btn { @apply rounded-md bg-accent px-4 py-2 text-sm font-semibold text-on-accent shadow-sm transition-[background-color,transform] duration-150 hover:bg-accent-hover active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100; }
+.btn-ghost { @apply rounded-md border border-line bg-panel px-3 py-1.5 text-sm text-ink transition-[border-color,transform] duration-150 hover:border-accent active:scale-[0.97] disabled:opacity-40; }
+.input { @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm text-ink outline-none transition-colors focus:border-accent; }
 .label { @apply mb-1 block text-sm font-medium text-muted; }
 .chip { @apply inline-flex items-center gap-1 rounded border border-line bg-panel px-1.5 py-0.5 text-xs; }
 
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* Quick motion: popovers pop in, new team members hop. All under 300 ms; off for reduced motion. */
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-8px); } 70% { transform: translateY(1px); } }
+.hop { animation: hop 280ms ease-out; }
+@keyframes slide-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

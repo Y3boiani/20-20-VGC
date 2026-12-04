@@ -43,12 +43,12 @@ export function TurnDetails({ t, log }: { t: TurnAnalysis; log: string[] }) {
                 const actual = p.label === f.actual;
                 return (
                   <div key={i} className="mb-1">
-                    <div className={`flex justify-between text-xs ${actual ? 'font-semibold text-accent' : ''}`}><span>{capitalize(plainAction(p.label))}{actual ? ' (what it did)' : ''}</span><span className="tabular-nums">{Math.round(p.p * 100)}%</span></div>
-                    <Bar p={p.p} color={actual ? 'bg-accent' : 'bg-ink/45'} />
+                    <div className={`flex justify-between text-xs ${actual ? 'font-semibold text-info' : ''}`}><span>{capitalize(plainAction(p.label))}{actual ? ' (what it did)' : ''}</span><span className="tabular-nums">{Math.round(p.p * 100)}%</span></div>
+                    <Bar p={p.p} color={actual ? 'bg-info' : 'bg-ink/45'} />
                   </div>
                 );
               })}
-              {f.actual && !f.predicted.some(p => p.label === f.actual) && <p className="text-xs text-accent">It did {plainAction(f.actual)}, which looked unlikely.</p>}
+              {f.actual && !f.predicted.some(p => p.label === f.actual) && <p className="text-xs text-info">It did {plainAction(f.actual)}, which looked unlikely.</p>}
               <div className="mt-2 text-xs font-medium">Likely item</div>
               <div className="flex flex-wrap gap-1">{f.belief.items.map(([k, p]) => <span key={k} className="chip">{k} {Math.round(p * 100)}%</span>)}</div>
               {f.belief.notes.length > 0 && <ul className="mt-2 list-disc pl-4 text-xs text-muted">{f.belief.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
@@ -79,11 +79,11 @@ function OptionList({ options, chosen }: { options: Array<{ label: string; ev: n
         const isChosen = o.label === chosen || chosen.split(' + ').includes(o.label);
         return (
           <div key={i} title={num(o.ev)}>
-            <div className={`flex justify-between gap-2 text-xs ${isChosen ? 'font-semibold text-accent' : ''}`}>
+            <div className={`flex justify-between gap-2 text-xs ${isChosen ? 'font-semibold text-info' : ''}`}>
               <span>{capitalize(plainAction(o.label))}{isChosen ? ' (played)' : ''}</span>
               <span className="text-muted">{gapWord(max - o.ev)}</span>
             </div>
-            <Bar p={max === min ? 1 : (o.ev - min) / (max - min)} color={isChosen ? 'bg-accent' : 'bg-ink/45'} />
+            <Bar p={max === min ? 1 : (o.ev - min) / (max - min)} color={isChosen ? 'bg-info' : 'bg-ink/45'} />
           </div>
         );
       })}
@@ -117,7 +117,7 @@ export function ViewSwitch({ view, setView }: { view: ReviewView; setView: (v: R
     <div role="radiogroup" aria-label="How much detail" className="inline-flex rounded-full border border-line bg-panel2 p-0.5 text-sm font-medium">
       {(['simple', 'detailed'] as ReviewView[]).map(v => (
         <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)}
-          className={`rounded-full px-3 py-1 ${view === v ? 'bg-panel text-ink shadow-[inset_0_0_0_1.5px_var(--color-ink)]' : 'text-muted hover:text-ink'}`}>
+          className={`rounded-full px-3 py-1 ${view === v ? 'bg-panel text-ink shadow-[inset_0_0_0_1.5px_var(--color-accent)]' : 'text-muted hover:text-ink'}`}>
           {v === 'simple' ? 'Simple' : 'Detailed'}
         </button>
       ))}

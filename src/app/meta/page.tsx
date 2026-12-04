@@ -6,8 +6,26 @@ import type { Dist } from '@/lib/usage';
 import { CURRENT_FORMAT, FORMATS } from '@/lib/formats';
 import { exportTeam } from '@/lib/team/paste';
 import { FormatSelect } from '@/components/FormatSelect';
-import { Bar, Spinner, Sprite } from '@/components/ui';
+import { Bar, Spinner, Sprite, TypeChips } from '@/components/ui';
+import { ItemIcon } from '@/components/ItemIcon';
+import { Tip } from '@/components/Tip';
 import { SpeedTiers, Sparkline, TrendChart, monthLabel, pct } from '@/components/MetaCharts';
+import { ROLES, type RoleId } from '@/lib/team/roles';
+import { FAVOURITES, toggleFavourite, useSaved } from '@/lib/saved';
+
+const TYPES = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy'];
+const isMega = (n: string) => /-Mega(-[XYZ])?$/.test(n);
+
+function FavStar({ name }: { name: string }) {
+  const [favs] = useSaved<string[]>(FAVOURITES, []);
+  const on = favs.includes(name);
+  return (
+    <button type="button" onClick={() => toggleFavourite(name)} aria-pressed={on} title={on ? 'Remove from favourites' : 'Add to favourites'}
+      className={`text-2xl leading-none transition-transform active:scale-90 ${on ? 'text-warn' : 'text-muted hover:text-warn'}`}>
+      {on ? '★' : '☆'}<span className="sr-only">{on ? `Unstar ${name}` : `Star ${name}`}</span>
+    </button>
+  );
+}
 
 const STAT_ORDER = ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'];
 
@@ -18,21 +36,24 @@ function points(d: number | null) {
 }
 
 function RankMove({ m }: { m: MetaMon }) {
-  if (m.prevRank === null) return <span className="text-xs font-semibold text-accent" title="Not in last month's top list">new</span>;
+  if (m.prevRank === null) return <span className="text-xs font-semibold text-info" title="Not in last month's top list">new</span>;
   const d = m.prevRank - m.rank;
   if (!d) return <span className="text-xs text-muted" title="Same rank as last month">–</span>;
   return <span className={`text-xs font-semibold ${d > 0 ? 'text-good' : 'text-bad'}`} title={`Was #${m.prevRank} last month`}>{d > 0 ? '▲' : '▼'}{Math.abs(d)}</span>;
 }
 
-function DistList({ title, d, limit = 6 }: { title: string; d: Dist; limit?: number }) {
+function DistList({ title, d, limit = 6, items = false }: { title: string; d: Dist; limit?: number; items?: boolean }) {
   return (
     <div>
       <h4 className="mb-1 text-sm font-semibold">{title}</h4>
       <ul className="space-y-1">
         {d.filter(([, p]) => p >= 0.005).slice(0, limit).map(([k, p]) => (
           <li key={k} className="text-sm">
-            <div className="flex justify-between gap-2"><span className="truncate">{k}</span><span className="tabular-nums text-muted">{pct(p, 0)}</span></div>
-            <Bar p={p} color="bg-accent/70" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1">{items && <ItemIcon item={k} />}<span className="truncate">{k}</span></span>
+              <span className="tabular-nums text-muted">{pct(p, 0)}</span>
+            </div>
+            <Bar p={p} color="bg-info/70" />
           </li>
         ))}
       </ul>
@@ -55,11 +76,12 @@ function Detail({ m, meta, onPick }: { m: MetaMon; meta: Meta; onPick: (n: strin
     <article className="card space-y-5" aria-label={`${m.name} details`}>
       <header className="flex items-center gap-3">
         <Sprite species={m.name} size={56} />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h3 className="heading truncate text-2xl">{m.name}</h3>
           <p className="text-sm text-muted">#{m.rank} · on {pct(m.usage)} of teams {m.delta !== null && <span className={m.delta > 0.005 ? 'text-good' : m.delta < -0.005 ? 'text-bad' : ''}>({points(m.delta)} since last month)</span>}</p>
-          <p className="text-xs text-muted">{m.types.join(' / ')}</p>
+          <div className="mt-1"><TypeChips types={m.types} /></div>
         </div>
+        <FavStar name={m.name} />
       </header>
 
       <TrendChart mon={m} months={meta.months} />
@@ -67,7 +89,7 @@ function Detail({ m, meta, onPick }: { m: MetaMon; meta: Meta; onPick: (n: strin
       <div className="grid gap-5 sm:grid-cols-2">
         <DistList title="Moves" d={m.moves} limit={8} />
         <div className="space-y-5">
-          <DistList title="Items" d={m.items} limit={4} />
+          <DistList title="Items" d={m.items} limit={5} items />
           <DistList title="Abilities" d={m.abilities} limit={3} />
         </div>
       </div>
@@ -109,7 +131,7 @@ function Detail({ m, meta, onPick }: { m: MetaMon; meta: Meta; onPick: (n: strin
         <div className="mb-1 flex items-center justify-between">
           <h4 className="text-sm font-semibold">Most common set</h4>
           <div className="flex gap-2">
-            <Link href={`/ideas?format=${meta.format.id}&core=${encodeURIComponent(m.name.replace(/-Mega(-[XYZ])?$/, ''))}`} className="btn-ghost !py-1 text-xs">Build a team around it</Link>
+            <Link href={`/build?format=${meta.format.id}&core=${encodeURIComponent(m.name)}`} className="btn-ghost !py-1 text-xs">Build a team around it</Link>
             <button type="button" className="btn-ghost !py-1 text-xs" onClick={() => { navigator.clipboard.writeText(paste); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? 'Copied' : 'Copy'}</button>
           </div>
         </div>
@@ -149,6 +171,9 @@ export default function MetaPage() {
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [type, setType] = useState('');
+  const [role, setRole] = useState<RoleId | ''>('');
+  const [mega, setMega] = useState<'all' | 'mega' | 'non'>('all');
   const detailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -177,13 +202,18 @@ export default function MetaPage() {
   }
 
   const current = meta && (meta.mons.find(m => m.name === selected) ?? meta.mons[0]);
-  const shown = meta?.mons.filter(m => m.name.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
+  const shown = meta?.mons.filter(m => m.name.toLowerCase().includes(query.trim().toLowerCase())
+    && (!type || m.types.includes(type))
+    && (!role || m.roles?.includes(role))
+    && (mega === 'all' || (mega === 'mega') === isMega(m.name))) ?? [];
+  const filtered = !!(type || role || mega !== 'all');
   const last = meta?.months[meta.months.length - 1];
 
   return (
     <div className="space-y-10">
       <section className="max-w-3xl space-y-4">
         <h1 className="display text-4xl">Meta</h1>
+        <Tip id="meta">Click any Pokémon to see how it&apos;s built and who it&apos;s brought with. Its most common set is ready to copy.</Tip>
         <p className="text-muted">What people are bringing right now: who&apos;s rising, how each Pokémon is built, who outspeeds whom, and which pairs show up together.</p>
         <div className="max-w-xs"><label className="label" htmlFor="fmt">Format</label><FormatSelect id="fmt" value={format} onChange={setFormat} /></div>
         {meta && (
@@ -210,6 +240,22 @@ export default function MetaPage() {
                 <h2 className="heading text-2xl">Most used</h2>
                 <input className="input max-w-[14rem]" placeholder="Find a Pokémon" value={query} onChange={e => setQuery(e.target.value)} aria-label="Find a Pokémon" />
               </div>
+              <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Filters">
+                <select className="input !w-auto !py-1" value={type} onChange={e => setType(e.target.value)} aria-label="Type">
+                  <option value="">Any type</option>{TYPES.map(t => <option key={t}>{t}</option>)}
+                </select>
+                <select className="input !w-auto !py-1" value={role} onChange={e => setRole(e.target.value as RoleId | '')} aria-label="Role">
+                  <option value="">Any role</option>{ROLES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+                </select>
+                <div className="flex overflow-hidden rounded-md border border-line" role="radiogroup" aria-label="Mega Evolution">
+                  {([['all', 'All'], ['mega', 'Mega'], ['non', 'Not Mega']] as const).map(([v, l]) => (
+                    <button key={v} type="button" role="radio" aria-checked={mega === v} onClick={() => setMega(v)}
+                      className={`px-2.5 py-1 ${mega === v ? 'bg-accent font-medium text-on-accent' : 'bg-panel text-muted hover:text-ink'}`}>{l}</button>
+                  ))}
+                </div>
+                {filtered && <button type="button" className="text-muted underline-offset-2 hover:text-ink hover:underline" onClick={() => { setType(''); setRole(''); setMega('all'); }}>Clear filters</button>}
+                {filtered && <span className="text-muted">{shown.length} of {meta.mons.length}</span>}
+              </div>
               <div className="card overflow-x-auto !p-0">
                 <table className="w-full text-sm">
                   <thead>
@@ -226,17 +272,19 @@ export default function MetaPage() {
                         <td className="py-1 pl-3 tabular-nums text-muted">{m.rank}</td>
                         <td className="py-1">
                           <button type="button" className="flex items-center gap-1.5 text-left font-medium" onClick={e => { e.stopPropagation(); pick(m.name); }}>
-                            <Sprite species={m.name} size={32} />{m.name}
+                            <Sprite species={m.name} size={32} />
+                            <span>{m.name}<span className="mt-0.5 hidden sm:block"><TypeChips types={m.types} size="xs" /></span></span>
                           </button>
                         </td>
                         <td className="py-1 text-right font-semibold tabular-nums">{pct(m.usage)}</td>
-                        <td className="hidden w-32 py-1 pl-3 sm:table-cell"><Bar p={m.usage / meta.mons[0].usage} color="bg-accent/70" /></td>
+                        <td className="hidden w-32 py-1 pl-3 sm:table-cell"><Bar p={m.usage / meta.mons[0].usage} color="bg-info/70" /></td>
                         <td className="py-1 pl-3"><Sparkline values={m.trend} months={meta.months} /></td>
                         <td className="py-1 pr-3 text-right"><RankMove m={m} /></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                {!shown.length && <p className="p-4 text-sm text-muted">{filtered ? `No Pokémon in the top ${meta.mons.length} match these filters.` : <>No Pokémon in the top {meta.mons.length} matches “{query}”. Try part of the name, like “gar” for Garchomp.</>}</p>}
               </div>
             </div>
             <div ref={detailRef} className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:rounded-md"><Detail m={current} meta={meta} onPick={pick} /></div>

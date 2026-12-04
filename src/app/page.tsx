@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { FORMATS } from '@/lib/formats';
 import type { TurnAnalysis } from '@/lib/engine/analyze';
 import { GameStrip } from '@/components/GameStrip';
+import { HomeHub, QuickReview } from '@/components/HomeHub';
 
 // A sample game for the hero: a close win where the dice, not the decisions, did the damage.
 const SAMPLE = ([
@@ -12,8 +13,9 @@ const SAMPLE = ([
 const TOOLS = [
   { href: '/replay', title: 'Review a game', body: 'Paste a Showdown replay link. See which turns were good calls, which were mistakes, and which were just bad luck.' },
   { href: '/meta', title: 'The meta', body: 'Who is rising and falling, how each Pokémon is built, speed tiers, and the pairs people bring together.' },
-  { href: '/ideas', title: 'Team ideas', body: 'Pick a format and get complete teams built from what is winning right now, ready to copy into Showdown.' },
-  { href: '/builder', title: 'Team builder', body: 'Build or paste a team, fill sets with one click, then check its weak spots against the most used Pokémon.' },
+  { href: '/build', title: 'Build a team', body: 'Start from your favourite Pokémon. Get suggestions with reasons, then sets filled in with one click.' },
+  { href: '/teams', title: 'My teams', body: 'Saved teams, favourite Pokémon and recent reviews, kept in this browser. Share a team with one link.' },
+  { href: '/builder', title: 'Check a team', body: 'Paste or tweak a team, then see its matchups, speed and roles against the most used Pokémon.' },
 ];
 
 export default function Home() {
@@ -27,7 +29,7 @@ export default function Home() {
             Hindsight is 20/20. Most reviews judge a play by what happened next; this one judges it by what you could
             know when you chose, and keeps your opponent&apos;s calls and the dice rolls separate.
           </p>
-          <Link href="/replay" className="btn inline-block">Review a game</Link>
+          <QuickReview />
         </div>
         <div className="card min-w-0">
           <GameStrip turns={SAMPLE} />
@@ -36,7 +38,9 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+      <HomeHub />
+
+      <section className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
         {TOOLS.map(t => (
           <Link key={t.href} href={t.href} className="group block border-t-4 border-ink pt-3">
             <h2 className="heading text-xl group-hover:underline group-hover:underline-offset-4">{t.title}</h2>

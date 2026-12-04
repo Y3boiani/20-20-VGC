@@ -80,3 +80,29 @@ export function Bar({ p, color = 'bg-ink/70' }: { p: number; color?: string }) {
 export function Spinner({ label }: { label: string }) {
   return <div role="status" className="flex items-center gap-2 text-sm text-muted"><span className="h-4 w-4 animate-spin rounded-full border-2 border-ink border-t-transparent" />{label}</div>;
 }
+
+/**
+ * The in-game type colours, nudged so white text passes contrast; Electric, Ice, Ground, Steel,
+ * Fairy and Normal are light enough to need dark text.
+ */
+const TYPE_STYLE: Record<string, { bg: string; dark?: boolean }> = {
+  Normal: { bg: '#a8a77a', dark: true }, Fire: { bg: '#d4561c' }, Water: { bg: '#3f78d8' }, Electric: { bg: '#f1c21b', dark: true },
+  Grass: { bg: '#4b9a35' }, Ice: { bg: '#8fd3d0', dark: true }, Fighting: { bg: '#b1302a' }, Poison: { bg: '#934199' },
+  Ground: { bg: '#d9b65e', dark: true }, Flying: { bg: '#7e72d6' }, Psychic: { bg: '#e0446f' }, Bug: { bg: '#7f8f1a' },
+  Rock: { bg: '#9c8730' }, Ghost: { bg: '#5d4a87' }, Dragon: { bg: '#5a32d6' }, Dark: { bg: '#5a463a' },
+  Steel: { bg: '#b8b8d0', dark: true }, Fairy: { bg: '#e6a0c4', dark: true }, Stellar: { bg: '#3a8fb7' },
+};
+
+export function TypeChip({ type, size = 'sm' }: { type: string; size?: 'xs' | 'sm' }) {
+  const s = TYPE_STYLE[type] ?? { bg: '#888' };
+  return (
+    <span className={`inline-flex items-center rounded font-semibold uppercase tracking-wide ${size === 'xs' ? 'px-1 py-px text-[9px]' : 'px-1.5 py-0.5 text-[10px]'}`}
+      style={{ background: s.bg, color: s.dark ? '#1b1b1b' : '#ffffff' }}>
+      {type}
+    </span>
+  );
+}
+
+export function TypeChips({ types, size }: { types: string[]; size?: 'xs' | 'sm' }) {
+  return <span className="inline-flex flex-wrap gap-1">{types.map(t => <TypeChip key={t} type={t} size={size} />)}</span>;
+}

@@ -8,6 +8,7 @@ import { MAX_SP, MAX_SP_TOTAL, type VGCFormat } from '../formats';
 import type { UsageData, UsageMon } from '../usage';
 import { megaFormeFor } from '../engine/belief';
 import type { TeamSet } from './paste';
+import { ROLES, rolesOf, type RoleId } from './roles';
 
 export interface MemberInfo {
   species: string;
@@ -28,8 +29,12 @@ export interface MetaRow {
   set: string;
   /** Best damage we deal to it: who, with what, % range, KO chance. */
   answer: { by: string; move: string; range: string; ko: number; avg: number } | null;
-  /** Its best damage into each of our members (max %). */
+  /** Its best damage into each of our members (average %). */
   threatTo: Array<{ to: string; move: string; maxPct: number; ko: number }>;
+  /** Each of our members' best hit on it (average %), in team order. */
+  hitBy: Array<{ by: string; move: string; pct: number; ko: number }>;
+  /** Its Speed on its most common spread. */
+  spe: number;
   /** Members it likely OHKOs, members that likely OHKO it. */
   ohkos: number;
   ohkoedBy: number;
@@ -47,6 +52,23 @@ export interface TeamReport {
   threats: MetaRow[];
   findings: Array<{ level: 'good' | 'warn' | 'bad'; text: string }>;
   suggestions: Array<{ species: string; reason: string; score: number }>;
+  /** Role checklist: each role and who covers it. */
+  roles: Array<{ id: RoleId; label: string; hint: string; by: string[] }>;
+  /** Each member's Speed against the meta's common Speeds. */
+  speed: SpeedBench[];
+}
+
+export interface SpeedBench {
+  species: string;
+  spe: number;
+  /** Share of the most used Pokémon (usage-weighted) it outspeeds, normally and in Tailwind. */
+  beats: number;
+  beatsTailwind: number;
+  /** Share it moves before in Trick Room (they are faster than it). */
+  beatsTrickRoom: number;
+  /** The closest meta Pokémon just above and just below it. */
+  above?: { species: string; spe: number };
+  below?: { species: string; spe: number };
 }
 
 const SPEED_CONTROL: Record<string, string> = {
@@ -175,13 +197,17 @@ export function analyzeTeam(team: TeamSet[], format: VGCFormat, usage: UsageData
     if (!them) continue;
     let answer: MetaRow['answer'] = null;
     let ohkoedBy = 0;
+    const hitBy: MetaRow['hitBy'] = [];
     ourMons.forEach((ours, i) => {
+      const best = { by: specs[i].species, move: '', pct: 0, ko: 0 };
+      hitBy.push(best);
       if (!ours) return;
       let bestKO = 0;
       for (const m of specs[i].moves ?? []) {
         const d = damage(gen, ours, them, m, { field });
         if (!d || d.maxPct === 0) continue;
         bestKO = Math.max(bestKO, d.koChance);
+        if (d.avgPct > best.pct) Object.assign(best, { move: m, pct: Math.round(d.avgPct), ko: d.koChance });
         if (!answer || d.avgPct > answer.avg) {
           answer = { by: specs[i].species, move: m, range: `${d.minPct.toFixed(0)}–${d.maxPct.toFixed(0)}%`, ko: d.koChance, avg: d.avgPct };
         }
@@ -206,7 +232,7 @@ export function analyzeTeam(team: TeamSet[], format: VGCFormat, usage: UsageData
     meta.push({
       species: spec.species, usage: u.usage,
       set: `${spec.item || 'no item'} · ${spec.ability} · ${spec.nature} · ${(spec.moves ?? []).join(' / ')}`,
-      answer, threatTo, ohkos, ohkoedBy,
+      answer, threatTo, hitBy, spe: theirSpe, ohkos, ohkoedBy,
       score: ohkos * 1 + twoHKOd * 0.4 - ohkoedBy * 0.9 - (answer && (answer as { ko: number }).ko > 0 ? 0.3 : 0),
       speedVs: `${theirSpe} Spe — ${faster}/${members.length} of yours are faster`,
     });
@@ -255,6 +281,31 @@ export function analyzeTeam(team: TeamSet[], format: VGCFormat, usage: UsageData
     suggestions.sort((a, b) => b.score - a.score);
   }
 
+  // --- roles and speed benchmarks -----------------------------------------------------------------
+  const roleBy = specs.map(s => rolesOf(gen, s.moves ?? [], s.ability));
+  const roles = ROLES.map(r => ({ ...r, by: specs.filter((_, i) => roleBy[i].includes(r.id)).map(s => s.species) }));
+  const speed = speedBench(members, meta);
+
   members.forEach(m => m.issues.forEach(i => findings.push({ level: 'bad', text: `${m.species}: ${i}` })));
-  return { format: format.id, members, defense, offenseGaps, archetype, meta, threats, findings, suggestions: suggestions.slice(0, 6) };
+  return { format: format.id, members, defense, offenseGaps, archetype, meta, threats, findings, suggestions: suggestions.slice(0, 6), roles, speed };
+}
+
+/** Where each member sits against the meta's Speeds (usage-weighted; ties count as half). */
+export function speedBench(members: Array<{ species: string; speed: { base: number } }>, meta: Array<{ species: string; usage: number; spe: number }>): SpeedBench[] {
+  const total = meta.reduce((a, m) => a + m.usage, 0) || 1;
+  const share = (f: (m: { spe: number }) => number) => meta.reduce((a, m) => a + m.usage * f(m), 0) / total;
+  const cmp = (a: number, b: number) => (a > b ? 1 : a === b ? 0.5 : 0);
+  return members.map(mem => {
+    const spe = mem.speed.base;
+    const above = meta.filter(m => m.spe > spe).sort((a, b) => a.spe - b.spe)[0];
+    const below = meta.filter(m => m.spe < spe).sort((a, b) => b.spe - a.spe)[0];
+    return {
+      species: mem.species, spe,
+      beats: share(m => cmp(spe, m.spe)),
+      beatsTailwind: share(m => cmp(spe * 2, m.spe)),
+      beatsTrickRoom: share(m => cmp(m.spe, spe)),
+      above: above && { species: above.species, spe: above.spe },
+      below: below && { species: below.species, spe: below.spe },
+    };
+  });
 }
