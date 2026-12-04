@@ -1,13 +1,10 @@
 'use client';
 import type { Grade } from '@/lib/engine/analyze';
 import { GRADE_LABEL, type Tone } from '@/lib/plain';
+import { baseSpriteId, spriteId } from '@/lib/sprites';
 
 export function spriteUrl(species: string) {
-  const s = species.toLowerCase();
-  const [base, ...rest] = s.split('-');
-  const id = (x: string) => x.replace(/[^a-z0-9]/g, '');
-  const forme = rest.join('');
-  return `https://play.pokemonshowdown.com/sprites/gen5/${id(base)}${forme ? `-${id(forme)}` : ''}.png`;
+  return `https://play.pokemonshowdown.com/sprites/gen5/${spriteId(species)}.png`;
 }
 
 export function Sprite({ species, size = 40 }: { species: string; size?: number }) {
@@ -15,7 +12,7 @@ export function Sprite({ species, size = 40 }: { species: string; size?: number 
     // eslint-disable-next-line @next/next/no-img-element
     <img src={spriteUrl(species)} alt={species} width={size} height={size} className="inline-block"
       style={{ imageRendering: 'pixelated' }}
-      onError={e => { const img = e.currentTarget; const base = species.split('-')[0].toLowerCase().replace(/[^a-z0-9]/g, ''); if (!img.src.endsWith(`/${base}.png`)) img.src = `https://play.pokemonshowdown.com/sprites/gen5/${base}.png`; }} />
+      onError={e => { const img = e.currentTarget; const base = baseSpriteId(species); if (!img.src.endsWith(`/${base}.png`)) img.src = `https://play.pokemonshowdown.com/sprites/gen5/${base}.png`; }} />
   );
 }
 

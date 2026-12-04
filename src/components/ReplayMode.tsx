@@ -1,4 +1,5 @@
 'use client';
+import { baseSpriteId } from '@/lib/sprites';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TurnAnalysis } from '@/lib/engine/analyze';
 import type { BattleView, SideID } from '@/lib/replay/types';
@@ -18,7 +19,7 @@ const STEP_MS = 800;
 const GOOD = new Set(['Best', 'Good', 'Forced', 'Unknown']);
 
 const other = (s: SideID): SideID => (s === 'p1' ? 'p2' : 'p1');
-const baseOf = (s: string) => s.split('-')[0].toLowerCase();
+const baseOf = (s: string) => baseSpriteId(s);
 
 export function ReplayMode({ turns, replay, me, team, preview, view, notes }: {
   turns: TurnAnalysis[];

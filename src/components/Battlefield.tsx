@@ -2,15 +2,9 @@
 import type { Board, BoardMon } from '@/lib/replay/feed';
 import type { SideID } from '@/lib/replay/types';
 import { Sprite } from './ui';
+import { baseSpriteId, spriteId } from '@/lib/sprites';
 
 const id = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
-
-/** Showdown sprite id: "Charizard-Mega-Y" → "charizard-megay". */
-function spriteId(species: string) {
-  const [base, ...rest] = species.split('-');
-  const forme = rest.join('');
-  return `${id(base)}${forme ? `-${id(forme)}` : ''}`;
-}
 
 /** Animated, game-style sprite: theirs face you, yours from behind; static fallbacks. */
 function BattleSprite({ species, back, faded }: { species: string; back: boolean; faded: boolean }) {
@@ -18,7 +12,7 @@ function BattleSprite({ species, back, faded }: { species: string; back: boolean
   const chain = [
     `https://play.pokemonshowdown.com/sprites/${back ? 'ani-back' : 'ani'}/${sid}.gif`,
     `https://play.pokemonshowdown.com/sprites/${back ? 'gen5-back' : 'gen5'}/${sid}.png`,
-    `https://play.pokemonshowdown.com/sprites/${back ? 'gen5-back' : 'gen5'}/${id(species.split('-')[0])}.png`,
+    `https://play.pokemonshowdown.com/sprites/${back ? 'gen5-back' : 'gen5'}/${baseSpriteId(species)}.png`,
   ];
   return (
     // eslint-disable-next-line @next/next/no-img-element
