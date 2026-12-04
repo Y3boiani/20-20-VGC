@@ -28,7 +28,7 @@ import type { CalibrationSink, SlotFeatures } from '../src/lib/engine/analyze';
 import { analyzeBattle, foeBeliefsAt, ownBeliefsFor, policyFromFeatures } from '../src/lib/engine/analyze';
 import type { EngineParams } from '../src/lib/engine/params';
 import { DEFAULT_PARAMS, params, setParams } from '../src/lib/engine/params';
-import { WIN_FEATURES, fitLogistic, gimmickOf, sigmoid, winFeatures } from '../src/lib/engine/valueModel';
+import { WIN_FEATURES, fitLogistic, sigmoid, winFeatures } from '../src/lib/engine/valueModel';
 
 // ---------------------------------------------------------------------------------------------
 // CLI
@@ -36,7 +36,7 @@ import { WIN_FEATURES, fitLogistic, gimmickOf, sigmoid, winFeatures } from '../s
 
 const args = process.argv.slice(2);
 const arg = (name: string, dflt: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : dflt; };
-const FORMAT = resolveFormat(arg('format', CURRENT_FORMAT.id));
+const FORMAT = resolveFormat(arg('format', CURRENT_FORMAT.id)) ?? (() => { throw new Error('Not a Champions VGC format'); })();
 const N = Number(arg('n', '200'));
 const DRY = args.includes('--dry');
 const DIR = path.join(process.cwd(), 'data', 'replays', FORMAT.id);
@@ -96,11 +96,10 @@ function isTest(id: string): boolean {
 
 function winRows(games: ParsedBattle[]) {
   const X: number[][] = [], y: number[] = [];
-  const gim = gimmickOf(FORMAT.gimmicks);
   for (const g of games) {
     if (!g.winner) continue;
     for (const t of g.turns) for (const me of ['p1', 'p2'] as SideID[]) {
-      X.push(winFeatures(t.before, me, gim));
+      X.push(winFeatures(t.before, me));
       y.push(g.winner === me ? 1 : 0);
     }
   }

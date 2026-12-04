@@ -11,16 +11,12 @@ const SAMPLE = ([
 
 const TOOLS = [
   { href: '/replay', title: 'Review a game', body: 'Paste a Showdown replay link. See which turns were good calls, which were mistakes, and which were just bad luck.' },
+  { href: '/meta', title: 'The meta', body: 'Who is rising and falling, how each Pokémon is built, speed tiers, and the pairs people bring together.' },
   { href: '/ideas', title: 'Team ideas', body: 'Pick a format and get complete teams built from what is winning right now, ready to copy into Showdown.' },
   { href: '/builder', title: 'Team builder', body: 'Build or paste a team, fill sets with one click, then check its weak spots against the most used Pokémon.' },
 ];
 
 export default function Home() {
-  const byGen = FORMATS.reduce<Record<string, typeof FORMATS>>((acc, f) => {
-    const era = f.champions ? 'Champions' : `Gen ${f.gen}`;
-    (acc[era] ??= []).push(f);
-    return acc;
-  }, {});
   return (
     <div className="space-y-16">
       <section className="space-y-8">
@@ -40,7 +36,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="grid gap-8 md:grid-cols-3">
+      <section className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
         {TOOLS.map(t => (
           <Link key={t.href} href={t.href} className="group block border-t-4 border-ink pt-3">
             <h2 className="heading text-xl group-hover:underline group-hover:underline-offset-4">{t.title}</h2>
@@ -51,14 +47,10 @@ export default function Home() {
 
       <section>
         <h2 className="heading mb-3 text-xl">Formats</h2>
-        <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
-          {Object.entries(byGen).map(([era, fs]) => (
-            <div key={era} className="contents">
-              <dt className="font-semibold">{era}</dt>
-              <dd className="text-muted">{fs.map(f => f.current ? <strong key={f.id} className="text-ink">{f.name} (current)</strong> : f.name).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, ', ', x] : [x]), [])}</dd>
-            </div>
-          ))}
-        </dl>
+        <p className="max-w-prose text-sm text-muted">
+          Built for Pokémon Champions VGC:{' '}
+          {FORMATS.map(f => f.current ? <strong key={f.id} className="text-ink">{f.short} (current)</strong> : f.short).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, ', ', x] : [x]), [])}.
+        </p>
       </section>
     </div>
   );

@@ -45,7 +45,7 @@ const SCHEMA = {
 export async function reviewTeam(team: TeamSet[], report: TeamReport): Promise<TeamReview> {
   const payload = {
     format: report.format,
-    team: team.map(s => ({ species: s.species, item: s.item, ability: s.ability, moves: s.moves, teraType: s.teraType })),
+    team: team.map(s => ({ species: s.species, item: s.item, ability: s.ability, moves: s.moves })),
     archetype: report.archetype,
     findings: report.findings,
     speed: report.members.map(m => ({ species: m.species, speed: m.stats.spe, underTailwind: m.speed.tailwind })),

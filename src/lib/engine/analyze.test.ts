@@ -9,7 +9,7 @@ describe('analyzeBattle', () => {
   it('analyses a Champions replay turn by turn', async () => {
     const raw = JSON.parse(fs.readFileSync('' + (process.env.REPLAY ?? 'src/lib/__fixtures__/champions-regmd.json') + '', 'utf8'));
     const parsed = parseReplay(raw);
-    const format = resolveFormat(parsed.formatId);
+    const format = resolveFormat(parsed.formatId)!;
     const usage = await getUsage(format);
     expect(usage).not.toBeNull();
     const t0 = Date.now();

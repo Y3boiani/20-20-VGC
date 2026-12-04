@@ -46,7 +46,7 @@ describe('team analysis', () => {
     const team = importTeam(PASTE);
     expect(team).toHaveLength(4);
     expect(team[0].evs.hp).toBe(32);
-    expect(importTeam(exportTeam(team, true)).map(s => ({ ...s, level: undefined }))).toEqual(team.map(s => ({ ...s, level: undefined })));
+    expect(importTeam(exportTeam(team)).map(s => ({ ...s, level: undefined }))).toEqual(team.map(s => ({ ...s, level: undefined })));
     const report = analyzeTeam(team, CURRENT_FORMAT, await getUsage(CURRENT_FORMAT));
     console.log(report.members.map(m => `${m.species} ${m.types} spe ${m.speed.base}`));
     console.log(report.archetype, report.findings, report.threats.map(t => `${t.species} ${t.score.toFixed(2)}`), report.suggestions);

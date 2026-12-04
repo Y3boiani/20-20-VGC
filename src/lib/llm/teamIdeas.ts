@@ -15,7 +15,7 @@ import { analyzeTeam } from '../team/analysis';
 import { learnableMoves } from '../team/learnset';
 import { generateJSON } from './gemini';
 
-export interface DraftMember { species: string; item: string; ability: string; teraType?: string; moves: string[]; role: string }
+export interface DraftMember { species: string; item: string; ability: string; moves: string[]; role: string }
 export interface DraftTeam {
   name: string;
   style: string;
@@ -58,7 +58,6 @@ function metaBrief(usage: UsageData, format: VGCFormat, n: number): string {
       `items ${u.items.slice(0, 3).map(([k, p]) => `${k} ${pct(p)}`).join(', ')}`,
       `abilities ${u.abilities.slice(0, 2).map(([k]) => k).join('/')}`,
       `moves ${u.moves.slice(0, 8).map(([k]) => k).join(', ')}`,
-      format.gimmicks.includes('tera') && !format.champions && u.teras.length ? `tera ${u.teras.slice(0, 3).map(([k]) => k).join('/')}` : '',
       `partners ${u.teammates.slice(0, 5).map(([k]) => k).join(', ')}`,
     ].filter(Boolean);
     return `- ${name} (${pct(u.usage)} usage): ${bits.join('; ')}`;
@@ -70,11 +69,8 @@ function rules(format: VGCFormat): string {
     'Doubles (VGC): bring 6, pick 4 each game, level 50.',
     'Species clause: no two Pokémon of the same species. Item clause: no two Pokémon may hold the same item.',
   ];
-  if (format.gimmicks.includes('mega')) lines.push('Mega Evolution is legal: only one Mega per battle, but several team members may hold Mega Stones. A name like "Gengar-Mega" in the stats means Gengar holding its Mega Stone; use that exact name and its stone.');
-  if (format.gimmicks.includes('tera') && !format.champions) lines.push('Terastallization is legal: give every member a teraType.');
-  if (format.gimmicks.includes('z')) lines.push('Z-Moves are legal through Z-Crystals as items.');
-  if (format.gimmicks.includes('dynamax')) lines.push('Dynamax is legal (no item needed).');
-  if (format.champions) lines.push('Pokémon Champions: Stat Points replace EVs, and there is no Terastallization.');
+  lines.push('Mega Evolution is legal: only one Mega per battle, but several team members may hold Mega Stones. A name like "Gengar-Mega" in the stats means Gengar holding its Mega Stone; use that exact name and its stone.');
+  lines.push(`Pokémon Champions (${format.name}): Stat Points replace EVs, and there is no Terastallization.`);
   return lines.join('\n');
 }
 
@@ -123,7 +119,6 @@ const SCHEMA = {
                 species: { type: 'string' },
                 item: { type: 'string' },
                 ability: { type: 'string' },
-                teraType: { type: 'string' },
                 moves: { type: 'array', items: { type: 'string' }, description: 'Exactly four moves.' },
                 role: { type: 'string', description: 'Its job on the team in a few words.' },
               },
@@ -192,16 +187,7 @@ async function repairMember(d: DraftMember, u: UsageMon, format: VGCFormat, gen:
     if (m && !moves.some(x => toID(x) === toID(m))) moves.push(m);
   }
 
-  // Tera type where the format has it.
-  let teraType: string | undefined;
-  if (format.gimmicks.includes('tera') && !format.champions) {
-    const types = new Set([...ALL_TYPES, 'Stellar'].map(t => t.toLowerCase()));
-    teraType = d.teraType && types.has(d.teraType.toLowerCase())
-      ? d.teraType[0].toUpperCase() + d.teraType.slice(1).toLowerCase()
-      : u.teras[0]?.[0] || undefined;
-  }
-
-  return { species, item: item || undefined, ability, teraType, moves, level: 50, ...spreadOf(u) };
+  return { species, item: item || undefined, ability, moves, level: 50, ...spreadOf(u) };
 }
 
 export async function repairTeam(draft: DraftTeam, usage: UsageData, format: VGCFormat, gen: Generation, core: string[]): Promise<TeamIdea> {
@@ -257,7 +243,7 @@ export async function repairTeam(draft: DraftTeam, usage: UsageData, format: VGC
   return {
     name: draft.name, style: draft.style, summary: draft.summary, gamePlan: draft.gamePlan,
     leads, roles, team, fixes,
-    paste: exportTeam(team, format.champions),
+    paste: exportTeam(team),
     check: {
       strengths: report.findings.filter(f => f.level === 'good').slice(0, 3).map(f => f.text),
       warnings: report.findings.filter(f => f.level !== 'good').slice(0, 3).map(f => f.text),

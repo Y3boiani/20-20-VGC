@@ -18,7 +18,7 @@ for (const file of ['src/lib/__fixtures__/champions-regmd.json', 'src/lib/__fixt
       if (!fs.existsSync(file)) return;
       const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
       const full = parseReplay(raw);
-      const format = resolveFormat(full.formatId);
+      const format = resolveFormat(full.formatId)!;
       const usage = await getUsage(format);
       // Pin each player's own sets so only opponent knowledge can differ between the two runs.
       const teams: Partial<Record<SideID, FullSet[]>> = {

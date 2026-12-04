@@ -2,7 +2,7 @@
  * Plain-language wording for the engine's numbers, so pages can say "hurt you a lot" instead of
  * "-0.62". Values are Pokémon-equivalents: 0.01 is 1% HP on an even board, a KO is worth extra (see engine/valueModel.ts).
  */
-import type { FoeRead, GameAnalysis, Grade, PlayCard, TurnAnalysis } from './engine/analyze';
+import type { FoeRead, GameAnalysis, Grade, KeyHit, PlayCard, TurnAnalysis } from './engine/analyze';
 import type { SideID } from './replay/types';
 
 export const GRADE_LABEL: Record<Grade, string> = {
@@ -192,4 +192,42 @@ export function keyTurnLine(t: TurnAnalysis): string {
   if (Math.abs(luck) >= Math.abs(read) && t.luck.length) return `${t.luck[0].forYou ? 'Lucky' : 'Unlucky'}: ${t.luck[0].detail}.`;
   if (Math.abs(read) >= 0.05) return read > 0 ? 'Their choice played into your hands.' : 'They made a strong call you couldn\'t see coming.';
   return `You played ${plainAction(t.chosen)}.`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Replay coach panel: "what you knew"
+// ---------------------------------------------------------------------------------------------
+
+/** "Their Rillaboom's High Horsepower KOs your Sneasler" / "Your Sneasler's Gunk Shot does 49–78% to their Farigiraf". */
+export function hitSentence(h: KeyHit): string {
+  const atk = h.mine ? `Your ${h.attacker}'s` : `Their ${h.attacker}'s`;
+  const def = h.mine ? `their ${h.defender}` : `your ${h.defender}`;
+  if (h.ko >= 0.9) return `${atk} ${h.move} KOs ${def}.`;
+  if (h.ko >= 0.5) return `${atk} ${h.move} likely KOs ${def} (${Math.round(h.ko * 100)}%).`;
+  if (h.ko >= 0.25) return `${atk} ${h.move} might KO ${def} (${Math.round(h.ko * 100)}%).`;
+  return `${atk} ${h.move} does ${h.min}–${h.max}% to ${def}.`;
+}
+
+/** One line per of your active Pokémon: "Sneasler: faster than Mawile, slower than Rillaboom." */
+export function speedLines(foes: FoeRead[]): string[] {
+  const byMine = new Map<string, string[]>();
+  for (const f of foes) {
+    for (const s of f.speeds ?? []) {
+      const word = s.pFirst >= 0.95 ? 'faster than' : s.pFirst <= 0.05 ? 'slower than' : s.pFirst >= 0.4 && s.pFirst <= 0.6 ? 'a speed tie-ish with' : s.pFirst > 0.5 ? 'probably faster than' : 'probably slower than';
+      const part = `${word} ${f.species}`;
+      const parts = byMine.get(s.species) ?? [];
+      // Illusion can show two Pokémon under one name: say each comparison once.
+      if (!parts.includes(part)) byMine.set(s.species, [...parts, part]);
+    }
+  }
+  return [...byMine.entries()].map(([sp, parts]) => `${sp}: ${parts.join(', ')}.`);
+}
+
+/** "Rillaboom: Miracle Seed (89%)", or "(known)" once revealed. */
+export function itemLines(foes: FoeRead[]): string[] {
+  return foes.flatMap(f => {
+    const [item, p] = f.belief.items[0] ?? [];
+    if (!item || item === 'none') return [];
+    return [`${f.species}: ${item}${p >= 0.99 ? ' (known)' : ` (${Math.round(p * 100)}%)`}`];
+  });
 }

@@ -4,7 +4,7 @@
  */
 import type { Generation, SetSpec, StatID, TypeName } from '../dex';
 import { ABILITY_IMMUNITY, ALL_TYPES, damage, effectiveness, genFor, makePokemon, toID, Field } from '../dex';
-import type { VGCFormat } from '../formats';
+import { MAX_SP, MAX_SP_TOTAL, type VGCFormat } from '../formats';
 import type { UsageData, UsageMon } from '../usage';
 import { megaFormeFor } from '../engine/belief';
 import type { TeamSet } from './paste';
@@ -57,9 +57,9 @@ const TERRAIN_ABIL: Record<string, string> = { 'Electric Surge': 'Electric Terra
 
 export function toSpec(s: TeamSet, gen: Generation, format: VGCFormat): SetSpec {
   let species = s.species;
-  const mega = format.gimmicks.includes('mega') && s.item ? megaFormeFor(gen, s.species.replace(/-Mega.*/, ''), s.item) : null;
+  const mega = s.item ? megaFormeFor(gen, s.species.replace(/-Mega.*/, ''), s.item) : null;
   if (mega) species = mega;
-  return { species, item: s.item, ability: s.ability, nature: s.nature, evs: s.evs as never, ivs: s.ivs as never, moves: s.moves, teraType: s.teraType, level: s.level ?? 50 };
+  return { species, item: s.item, ability: s.ability, nature: s.nature, evs: s.evs as never, ivs: s.ivs as never, moves: s.moves, level: s.level ?? 50 };
 }
 
 export function usageSpec(u: UsageMon, format: VGCFormat, gen: Generation): SetSpec {
@@ -69,10 +69,10 @@ export function usageSpec(u: UsageMon, format: VGCFormat, gen: Generation): SetS
   sp?.evs.forEach((v, i) => { if (v) evs[stats[i]] = v; });
   const item = u.items[0]?.[0] ?? '';
   let species = u.name;
-  if (format.gimmicks.includes('mega') && !/-Mega/.test(species)) species = megaFormeFor(gen, species, item) ?? species;
+  if (!/-Mega/.test(species)) species = megaFormeFor(gen, species, item) ?? species;
   return {
     species, item, ability: u.abilities[0]?.[0], nature: sp?.nature ?? 'Hardy', evs,
-    moves: u.moves.filter(([m]) => m).slice(0, 4).map(([m]) => m), teraType: u.teras[0]?.[0] || undefined, level: 50,
+    moves: u.moves.filter(([m]) => m).slice(0, 4).map(([m]) => m), level: 50,
   };
 }
 
@@ -86,10 +86,10 @@ export function analyzeTeam(team: TeamSet[], format: VGCFormat, usage: UsageData
     const p = makePokemon(gen, spec);
     const issues: string[] = [];
     if (!p) issues.push(`${spec.species} is not in the ${format.name} data.`);
-    const max = format.champions ? 32 : 252;
+    const max = MAX_SP;
     const total = Object.values(team[i].evs).reduce((a, b) => a + (b ?? 0), 0);
-    const cap = format.champions ? 66 : 510;
-    if (total > cap) issues.push(`${total} ${format.champions ? 'Stat Points' : 'EVs'} invested (max ${cap}).`);
+    const cap = MAX_SP_TOTAL;
+    if (total > cap) issues.push(`${total} Stat Points invested (max ${cap}).`);
     if (Object.values(team[i].evs).some(v => (v ?? 0) > max)) issues.push(`A stat exceeds ${max}.`);
     if (team[i].moves.length < 4) issues.push(`Only ${team[i].moves.length} moves.`);
     const stats = p ? (p.rawStats as Record<StatID, number>) : { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };

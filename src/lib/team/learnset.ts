@@ -16,7 +16,8 @@ export function learnableMoves(format: VGCFormat, species: string): Promise<stri
   if (!hit) {
     hit = (async () => {
       const gen = genFor(format);
-      const g = gens.get(format.gen);
+      // Champions has no learnset data of its own yet; Scarlet/Violet's is the closest match.
+      const g = gens.get(9);
       const base = toID(species.replace(/-Mega.*$/, ''));
       try {
         const learnable = await g.learnsets.learnable(base);

@@ -19,15 +19,13 @@ export const WIN_FEATURES = ['mons', 'hp', 'tailwind', 'gimmick', 'status', 'boo
 /** Pokémon each side brings in VGC. */
 const BROUGHT = 4;
 
-export type Gimmick = 'tera' | 'mega' | null;
-
-function sideStats(view: BattleView, side: SideID, gimmick: Gimmick) {
+function sideStats(view: BattleView, side: SideID) {
   const s = view.sides[side];
-  const mons = Object.values(s.mons);
+  // `mons` also lists team-preview Pokémon; only those that have been on the field count as seen.
+  // The rest of the four brought are unseen and count at full HP.
+  const mons = Object.values(s.mons).filter(m => m.seen);
   const fainted = mons.filter(m => m.fainted).length;
   const alive = Math.max(0, BROUGHT - fainted);
-  // `mons` holds only Pokémon that have been on the field; the rest of the four brought are unseen
-  // and count at full HP.
   const seen = mons.filter(m => !m.fainted);
   const hp = seen.reduce((a, m) => a + m.hpPct / 100, 0) + Math.max(0, alive - seen.length);
   const status = mons.filter(m => !m.fainted && m.status && m.status !== 'fnt').length;
@@ -39,14 +37,15 @@ function sideStats(view: BattleView, side: SideID, gimmick: Gimmick) {
     boosts += Math.max(-6, Math.min(6, (b.atk ?? 0) + (b.spa ?? 0) + (b.spe ?? 0) + 0.5 * ((b.def ?? 0) + (b.spd ?? 0))));
   }
   const tailwind = 'tailwind' in s.conditions ? 1 : 0;
-  const gim = gimmick === 'tera' ? (s.teraUsed ? 0 : 1) : gimmick === 'mega' ? (s.megaUsed ? 0 : 1) : 0;
+  // Champions' only gimmick: whether this side still has its Mega Evolution.
+  const gim = s.megaUsed ? 0 : 1;
   return { alive, hp, tailwind, gim, status, boosts: boosts / 2 };
 }
 
 /** Features from `me`'s point of view: my side minus theirs. */
-export function winFeatures(view: BattleView, me: SideID, gimmick: Gimmick): number[] {
-  const a = sideStats(view, me, gimmick);
-  const b = sideStats(view, me === 'p1' ? 'p2' : 'p1', gimmick);
+export function winFeatures(view: BattleView, me: SideID): number[] {
+  const a = sideStats(view, me);
+  const b = sideStats(view, me === 'p1' ? 'p2' : 'p1');
   return [a.alive - b.alive, a.hp - b.hp, a.tailwind - b.tailwind, a.gim - b.gim, a.status - b.status, a.boosts - b.boosts];
 }
 
@@ -67,13 +66,13 @@ export interface ValueScale {
   pWin: number | null;
 }
 
-export function valueScale(view: BattleView, me: SideID, gimmick: Gimmick): ValueScale {
+export function valueScale(view: BattleView, me: SideID): ValueScale {
   const m = params.win;
   const iHp = m?.features.indexOf('hp') ?? -1;
   const wHp = m && iHp >= 0 ? m.weights[iHp] : 0;
   if (!m || !(wHp > 0)) return { factor: 1, ko: params.koBonus, tailwind: null, pWin: null };
   const w = (name: string) => { const i = m.features.indexOf(name); return i >= 0 ? m.weights[i] : 0; };
-  const p = winProb(m, winFeatures(view, me, gimmick));
+  const p = winProb(m, winFeatures(view, me));
   // A weight with the wrong sign means the data couldn't separate that effect (e.g. Tailwind gets
   // set mostly by the side that is behind); keep the hand-set value for it rather than trust it.
   const ko = w('mons') / wHp, tw = w('tailwind') / wHp;
@@ -85,9 +84,6 @@ export function valueScale(view: BattleView, me: SideID, gimmick: Gimmick): Valu
   };
 }
 
-export function gimmickOf(gimmicks: string[]): Gimmick {
-  return gimmicks.includes('tera') ? 'tera' : gimmicks.includes('mega') ? 'mega' : null;
-}
 
 /**
  * Fits P(win) = sigmoid(w · x) by Newton's method with a small ridge penalty. No intercept: the

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { loadReplay } from '@/lib/replay/fetch';
 import { parseReplay } from '@/lib/replay/parser';
-import { resolveFormat } from '@/lib/formats';
+import { describeFormatId, FORMATS, resolveFormat } from '@/lib/formats';
 import { getUsage } from '@/lib/usage';
 import { analyzeBattle } from '@/lib/engine/analyze';
 import { importTeam } from '@/lib/team/paste';
@@ -19,6 +19,9 @@ export async function POST(req: Request) {
     const gameType = /\|gametype\|(\w+)/.exec(raw.log)?.[1];
     if (gameType && gameType !== 'doubles') throw new Error(`This is a ${gameType} battle — the analyzer is built for VGC doubles.`);
     const format = resolveFormat(parsed.formatId);
+    if (!format) {
+      throw new Error(`This replay is from ${describeFormatId(parsed.formatId)}. The analyser now supports Pokémon Champions VGC only (${FORMATS.map(f => f.short).join(', ')}), since older formats aren't played competitively any more.`);
+    }
     const usage = await getUsage(format);
     const teams: Partial<Record<SideID, FullSet[]>> = {};
     for (const side of ['p1', 'p2'] as SideID[]) {
@@ -30,6 +33,9 @@ export async function POST(req: Request) {
       analysis,
       replay: {
         id: parsed.id, formatId: format.id, preview: parsed.preview, leads: parsed.leads,
+        // Each player's own four (they always know what they brought); used for their bench.
+        team: Object.fromEntries((['p1', 'p2'] as SideID[]).map(side => [side,
+          parsed.brought[side].map(key => ({ key, species: parsed.ownSets[side][key]?.species ?? key.split(':').slice(1).join(':') }))])),
         turns: parsed.turns.map(t => ({ turn: t.turn, log: t.log, before: t.before, after: t.after, actions: t.actions })),
       },
     });

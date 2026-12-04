@@ -33,7 +33,6 @@ export interface Actor {
   cands: Candidate[];
   speeds: Array<{ s: number; p: number }>;
   types: TypeName[];
-  isTera: boolean;
 }
 
 export interface Option {
@@ -68,7 +67,7 @@ const other = (s: SideID): SideID => (s === 'p1' ? 'p2' : 'p1');
 // ---------------------------------------------------------------------------------------------
 
 export function makeActor(
-  gen: Generation, view: BattleView, mon: MonView, belief: Belief, opts: { tera?: boolean } = {},
+  gen: Generation, view: BattleView, mon: MonView, belief: Belief,
 ): Actor {
   let cands = belief.candidates.slice(0, 4);
   const t = cands.reduce((a, c) => a + c.p, 0) || 1;
@@ -79,12 +78,10 @@ export function makeActor(
     const s = effectiveSpeed(gen, c.set, mon, sideConds, view.field);
     speedMap.set(s, (speedMap.get(s) ?? 0) + c.p);
   }
-  const isTera = mon.terastallized || !!opts.tera;
   return {
     key: mon.key, side: mon.side, slot: mon.slot, mon, belief, cands,
     speeds: [...speedMap.entries()].map(([s, p]) => ({ s, p })),
-    types: isTera && mon.teraType ? [mon.teraType as TypeName] : typesOf(gen, cands[0]?.set.species ?? mon.species),
-    isTera,
+    types: typesOf(gen, cands[0]?.set.species ?? mon.species),
   };
 }
 
@@ -105,10 +102,10 @@ export function dmgHist(ctx: EvalCtx, atkKey: string, defKey: string, move: stri
     const h = new Float64Array(BINS);
     let total = 0;
     for (const ca of A.cands.slice(0, 3)) {
-      const atk = makePokemon(ctx.gen, ca.set, { boosts: A.mon.boosts as never, status: A.mon.status, isTera: A.isTera, curHPPercent: A.mon.hpPct });
+      const atk = makePokemon(ctx.gen, ca.set, { boosts: A.mon.boosts as never, status: A.mon.status, curHPPercent: A.mon.hpPct });
       if (!atk) continue;
       for (const cd of D.cands.slice(0, 3)) {
-        const def = makePokemon(ctx.gen, cd.set, { boosts: D.mon.boosts as never, status: D.mon.status, isTera: D.isTera, curHPPercent: D.mon.hpPct });
+        const def = makePokemon(ctx.gen, cd.set, { boosts: D.mon.boosts as never, status: D.mon.status, curHPPercent: D.mon.hpPct });
         if (!def) continue;
         const d = damage(ctx.gen, atk, def, move, { field });
         if (!d) continue;

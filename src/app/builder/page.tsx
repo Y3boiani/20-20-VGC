@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { TeamReport } from '@/lib/team/analysis';
-import { CURRENT_FORMAT, FORMATS } from '@/lib/formats';
+import { CURRENT_FORMAT, FORMATS, MAX_SP, MAX_SP_TOTAL } from '@/lib/formats';
 import { exportTeam, importTeam, type StatKey, type TeamSet } from '@/lib/team/paste';
 import { BUILDER_STORAGE } from '@/lib/storage';
 import { FormatSelect } from '@/components/FormatSelect';
@@ -11,7 +11,7 @@ import { Spinner, Sprite } from '@/components/ui';
 
 interface UsageEntry {
   name: string; usage: number; types: string[];
-  set: { species: string; item?: string; ability?: string; nature?: string; evs?: Partial<Record<StatKey, number>>; moves?: string[]; teraType?: string };
+  set: { species: string; item?: string; ability?: string; nature?: string; evs?: Partial<Record<StatKey, number>>; moves?: string[] };
   items: Array<[string, number]>; abilities: Array<[string, number]>; moves: Array<[string, number]>; teammates: Array<[string, number]>;
 }
 interface DexInfo { species: string[]; items: string[]; natures: string[] }
@@ -40,9 +40,9 @@ export default function BuilderPage() {
   const [copied, setCopied] = useState(false);
   const reportRef = useRef<HTMLDivElement>(null);
   const fmt = FORMATS.find(f => f.id === format)!;
-  const maxStat = fmt.champions ? 32 : 252;
-  const maxTotal = fmt.champions ? 66 : 510;
-  const statName = fmt.champions ? 'Stat Points' : 'EVs';
+  const maxStat = MAX_SP;
+  const maxTotal = MAX_SP_TOTAL;
+  const statName = 'Stat Points';
 
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -79,7 +79,7 @@ export default function BuilderPage() {
     const base = sp.replace(/-Mega(-[XYZ])?$/, '');
     return {
       species: base, item: u.set.item, ability: u.set.ability, nature: u.set.nature, evs: u.set.evs ?? {},
-      moves: [...(u.set.moves ?? []), '', '', '', ''].slice(0, 4), teraType: fmt.champions ? undefined : u.set.teraType,
+      moves: [...(u.set.moves ?? []), '', '', '', ''].slice(0, 4),
     };
   }
 
@@ -127,7 +127,7 @@ export default function BuilderPage() {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  const paste = useMemo(() => exportTeam(clean(team), fmt.champions), [team, fmt.champions]);
+  const paste = useMemo(() => exportTeam(clean(team)), [team]);
   const filled = team.filter(s => s.species);
   const total = STATS.reduce((a, k) => a + (cur?.evs[k] ?? 0), 0);
   const u = cur?.species ? usageFor(cur.species) : undefined;
@@ -219,13 +219,9 @@ export default function BuilderPage() {
               </div>
               <datalist id="move-list">{[...new Set([...(u?.moves.map(([m]) => m) ?? []), ...(learn[cur.species] ?? [])])].map(m => <option key={m} value={m} />)}</datalist>
               {cur.moves.filter(Boolean).some(m => learn[cur.species]?.length && !learn[cur.species].includes(m)) && (
-                <p className="mt-1 text-sm text-warn">{cur.species} can&apos;t learn one of these moves{fmt.champions ? ' (Champions move lists are approximated from Scarlet and Violet)' : ''}.</p>
+                <p className="mt-1 text-sm text-warn">{cur.species} can&apos;t learn one of these moves (Champions move lists are approximated from Scarlet and Violet).</p>
               )}
             </div>
-
-            {!fmt.champions && fmt.gimmicks.includes('tera') && (
-              <div className="max-w-xs"><label className="label" htmlFor="tera">Tera type</label><input id="tera" className="input" value={cur.teraType ?? ''} onChange={e => update({ teraType: e.target.value })} /></div>
-            )}
 
             <details className="rounded-md border border-line p-3">
               <summary className="cursor-pointer text-sm font-medium">Nature and {statName} <span className="font-normal text-muted">(advanced; the popular set fills these in)</span></summary>
@@ -241,7 +237,7 @@ export default function BuilderPage() {
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                     {STATS.map(k => (
                       <label key={k} className="text-center text-xs text-muted">{LABEL[k]}
-                        <input type="number" min={0} max={maxStat} step={fmt.champions ? 1 : 4} className="input mt-0.5 text-center" value={cur.evs[k] ?? 0}
+                        <input type="number" min={0} max={maxStat} step={1} className="input mt-0.5 text-center" value={cur.evs[k] ?? 0}
                           onChange={e => update({ evs: { ...cur.evs, [k]: Math.max(0, Math.min(maxStat, Number(e.target.value) || 0)) } })} />
                       </label>
                     ))}

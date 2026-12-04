@@ -11,7 +11,6 @@ export interface TeamSet {
   item?: string;
   ability?: string;
   level?: number;
-  teraType?: string;
   nature?: string;
   evs: Partial<Record<StatKey, number>>;
   ivs?: Partial<Record<StatKey, number>>;
@@ -51,7 +50,6 @@ export function importTeam(text: string): TeamSet[] {
       if (line.startsWith('- ')) set.moves.push(line.slice(2).replace(/\s*\[.*\]$/, '').trim());
       else if (/^Ability:/i.test(line)) set.ability = line.split(':')[1].trim();
       else if (/^Level:/i.test(line)) set.level = Number(line.split(':')[1]);
-      else if (/^Tera Type:/i.test(line)) set.teraType = line.split(':')[1].trim();
       else if (/^(EVs|SPs):/i.test(line)) set.evs = parseStats(line.split(':')[1]);
       else if (/^IVs:/i.test(line)) set.ivs = parseStats(line.split(':')[1]);
       else if (/ Nature$/.test(line)) set.nature = line.replace(/ Nature$/, '').trim();
@@ -61,19 +59,17 @@ export function importTeam(text: string): TeamSet[] {
   return team;
 }
 
-export function exportTeam(team: TeamSet[], champions: boolean): string {
+/** Showdown paste in Champions style: Stat Points ("SPs"), no Tera type, no IVs. */
+export function exportTeam(team: TeamSet[]): string {
   return team.map(s => {
     const lines: string[] = [];
     const name = s.nickname && s.nickname !== s.species ? `${s.nickname} (${s.species})` : s.species;
     lines.push(`${name}${s.gender ? ` (${s.gender})` : ''}${s.item ? ` @ ${s.item}` : ''}`);
     if (s.ability) lines.push(`Ability: ${s.ability}`);
     lines.push(`Level: ${s.level ?? 50}`);
-    if (s.teraType && !champions) lines.push(`Tera Type: ${s.teraType}`);
     const evs = (Object.keys(STAT_LABEL) as StatKey[]).filter(k => s.evs[k]).map(k => `${s.evs[k]} ${STAT_LABEL[k]}`);
-    if (evs.length) lines.push(`${champions ? 'SPs' : 'EVs'}: ${evs.join(' / ')}`);
+    if (evs.length) lines.push(`SPs: ${evs.join(' / ')}`);
     if (s.nature) lines.push(`${s.nature} Nature`);
-    const ivs = s.ivs ? (Object.keys(STAT_LABEL) as StatKey[]).filter(k => s.ivs![k] !== undefined && s.ivs![k] !== 31).map(k => `${s.ivs![k]} ${STAT_LABEL[k]}`) : [];
-    if (ivs.length && !champions) lines.push(`IVs: ${ivs.join(' / ')}`);
     for (const m of s.moves) if (m) lines.push(`- ${m}`);
     return lines.join('\n');
   }).join('\n\n');

@@ -7,7 +7,7 @@
  */
 import type { Generation, SetSpec, StatID } from '../dex';
 import { damage, makePokemon, toID, Field } from '../dex';
-import type { VGCFormat } from '../formats';
+import { MAX_SP, type VGCFormat } from '../formats';
 import type { DamageObservation, FieldView, FullSet, MonView, SideID, TurnRecord } from '../replay/types';
 import type { Dist, Spread, UsageData, UsageMon } from '../usage';
 import { params } from './params';
@@ -46,8 +46,8 @@ function spreadLabel(s: Spread) {
 /** Fallback spreads for species with no usage data: one offensive, one bulky. */
 function genericSpreads(gen: Generation, species: string, format: VGCFormat, knownMoves: string[] = []): Spread[] {
   const sp = gen.species.get(toID(species));
-  const max = format.champions ? 32 : 252;
-  const small = format.champions ? 2 : 4;
+  const max = MAX_SP;
+  const small = 2;
   // Prefer the category of the moves we have actually seen; fall back to the higher attacking stat.
   let phys = 0, spec = 0;
   for (const m of knownMoves) {
@@ -140,7 +140,6 @@ export function buildPrior(inp: BeliefInput): Belief {
         cands.push({
           set: {
             species, item, ability, nature: sp.nature, evs: spreadToEVs(sp),
-            teraType: mon.teraType || known?.teraType || usage?.teras[0]?.[0] || undefined,
           },
           p: sp.p * pi * pa,
           label: `${item || 'no item'} · ${ability} · ${spreadLabel(sp)}`,
@@ -246,8 +245,8 @@ export function updateWithDamage(
       // Use the forme each Pokémon was in at the time of the hit (e.g. before or after Mega).
       const atkSet = { ...(targetIsAttacker ? c.set : other.set), species: o.attacker.species };
       const defSet = { ...(targetIsDefender ? c.set : other.set), species: o.defender.species };
-      const atk = makePokemon(gen, atkSet, { boosts: o.attacker.boosts as never, status: o.attacker.status, isTera: o.attacker.terastallized });
-      const def = makePokemon(gen, defSet, { boosts: o.defender.boosts as never, status: o.defender.status, curHPPercent: o.hpBefore, isTera: o.defender.terastallized });
+      const atk = makePokemon(gen, atkSet, { boosts: o.attacker.boosts as never, status: o.attacker.status });
+      const def = makePokemon(gen, defSet, { boosts: o.defender.boosts as never, status: o.defender.status, curHPPercent: o.hpBefore });
       if (!atk || !def) return null;
       const d = damage(gen, atk, def, o.move, { field, crit: o.crit });
       if (!d || d.maxPct === 0) return null;

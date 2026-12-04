@@ -8,7 +8,7 @@ const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-
 
 export const metadata: Metadata = {
   title: '20/20 VGC Analyser',
-  description: 'Hindsight is 20/20. Turn-by-turn game reviews without it, plus team ideas and a team builder for Pokémon VGC: Champions and every format back to Gen 5.',
+  description: 'Hindsight is 20/20. Turn-by-turn game reviews without it, plus the current meta, team ideas and a team builder for Pokémon Champions VGC.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -29,13 +29,9 @@ export type { Generation, StatID, TypeName };
 
 export const STATS: StatID[] = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 
-export function genFor(format: VGCFormat): Generation {
-  return Generations.get(format.calcGen);
-}
-
-/** Max investment per stat: 32 Stat Points in Champions, 252 EVs elsewhere. */
-export function maxInvest(format: VGCFormat) {
-  return format.champions ? 32 : 252;
+/** The damage calc's Champions mechanics (generation 0 in @smogon/calc). */
+export function genFor(_format?: VGCFormat): Generation {
+  return Generations.get(0);
 }
 
 export function speciesName(gen: Generation, name: string): string | undefined {
@@ -88,7 +84,6 @@ export interface SetSpec {
   evs?: Partial<Record<StatID, number>>;
   ivs?: Partial<Record<StatID, number>>;
   moves?: string[];
-  teraType?: string;
   level?: number;
 }
 
@@ -97,7 +92,7 @@ export function makePokemon(
   set: SetSpec,
   extra: {
     curHPPercent?: number; boosts?: Partial<Record<StatID, number>>; status?: string;
-    isTera?: boolean; abilityOn?: boolean;
+    abilityOn?: boolean;
   } = {},
 ): Pokemon | null {
   if (!gen.species.get(toID(set.species))) return null;
@@ -111,7 +106,6 @@ export function makePokemon(
       ivs: set.ivs,
       boosts: extra.boosts,
       status: (extra.status || '') as never,
-      teraType: extra.isTera && set.teraType ? (set.teraType as TypeName) : undefined,
       abilityOn: extra.abilityOn,
     });
     if (extra.curHPPercent !== undefined) {

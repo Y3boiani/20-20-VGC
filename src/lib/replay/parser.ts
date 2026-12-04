@@ -52,7 +52,9 @@ function monView(p: ClientPokemon, side: SideID): MonView {
     species,
     baseSpecies: baseSpeciesOf(p.baseSpeciesForme || species),
     hpPct: p.maxhp ? Math.round((p.hp / p.maxhp) * 1000) / 10 : 100,
-    fainted: p.fainted || p.hp === 0,
+    // Team-preview Pokémon that have not come out yet have hp 0 of maxhp 0: not fainted.
+    fainted: p.fainted || (p.maxhp > 0 && p.hp === 0),
+    seen: p.maxhp > 0,
     status: p.status ?? '',
     boosts: { ...p.boosts },
     item: p.item ? (Dex.items.get(p.item).name || p.item) : '',

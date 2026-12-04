@@ -24,13 +24,13 @@ import { usageForPure } from './usageLookup';
 import type { Belief, Candidate } from './belief';
 import { buildPrior, megaFormeFor, summarizeBelief, updateWithDamage, updateWithOrder } from './belief';
 import type { Actor, EvalCtx, Option } from './evaluate';
-import { dmgHist, histMean, makeActor, pBefore, resolve } from './evaluate';
+import { dmgHist, histMean, makeActor, pBefore, priorityFor, resolve } from './evaluate';
 import { solveQRE } from './equilibrium';
 import type { EngineParams } from './params';
 import { FITTED_ON, params } from './params';
 import type { ValueScale } from './valueModel';
-import { gimmickOf, valueScale } from './valueModel';
-import { PROTECT_MOVES, isStatus, priorityOf, targetKind } from './moves';
+import { valueScale } from './valueModel';
+import { PROTECT_MOVES, isStatus, moveData, priorityOf, targetKind } from './moves';
 
 export type Grade = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Blunder' | 'Forced' | 'Unknown';
 
@@ -72,6 +72,32 @@ export interface PlayCard {
   ev: number;
   moves: Array<{ species: string; action: string }>;
   mons: CardMon[];
+  /** For the stronger play: one typical way it goes against their most likely reply. */
+  story?: StoryEvent[];
+  /** Their reply the story assumes, e.g. "Mawile-Mega: Protect". */
+  against?: string[];
+}
+
+/** One step of a replayed alternative: text, plus the board change it makes. */
+export interface StoryEvent {
+  text: string;
+  key?: string;
+  hp?: number;
+  faint?: boolean;
+  switchIn?: { side: SideID; slot: number; key: string; species: string; hp: number };
+}
+
+/** A hit that matters this turn, from what the player could know. */
+export interface KeyHit {
+  attacker: string;
+  move: string;
+  defender: string;
+  /** True when it's our attack, false for theirs. */
+  mine: boolean;
+  min: number;
+  max: number;
+  mean: number;
+  ko: number;
 }
 
 export interface FoeRead {
@@ -120,6 +146,8 @@ export interface TurnAnalysis {
   /** Expected board after the chosen, the stronger, and (when different) the safer play. */
   cards: { chosen: PlayCard | null; best: PlayCard; safer: PlayCard | null };
   facts: string[];
+  /** The one or two hits that matter most this turn (one each way when possible). */
+  keyHits: KeyHit[];
   warnings: string[];
 }
 
@@ -289,7 +317,7 @@ function buildOwnBeliefs(gen: Generation, format: VGCFormat, parsed: ParsedBattl
 
 function blankMon(key: string, side: SideID, species: string): MonView {
   return {
-    key, side, nickname: key.split(':').slice(1).join(':'), species, baseSpecies: species, hpPct: 100, fainted: false, status: '',
+    key, side, nickname: key.split(':').slice(1).join(':'), species, baseSpecies: species, hpPct: 100, fainted: false, seen: true, status: '',
     boosts: {}, item: '', lostItem: '', ability: '', moves: [], teraType: '', terastallized: false, mega: false, lastMove: '',
     freshIn: true, volatiles: [], active: false, slot: null,
   };
@@ -304,7 +332,7 @@ function foeBeliefs(
   const past = parsed.turns.slice(0, idx);
   const pastObs: DamageObservation[] = past.flatMap(x => x.damage);
   const teamItems = Object.values(view.mons).map(m => m.item || m.lostItem).filter(Boolean);
-  const megaAvailable = format.gimmicks.includes('mega') && !view.megaUsed;
+  const megaAvailable = !view.megaUsed;
   const knownSets = new Map<string, Candidate[]>();
   for (const [k, b] of own) knownSets.set(k, b.candidates);
   const out = new Map<string, Belief>();
@@ -548,7 +576,7 @@ function analyzeTurn(
   if (!view.sides[me].active.some(Boolean)) return null;
 
   const foeB = foeBeliefs(gen, format, parsed, usage, idx, foe, ownAll);
-  const scale = valueScale(view, me, gimmickOf(format.gimmicks));
+  const scale = valueScale(view, me);
   const ctx: EvalCtx = { gen, format, view, me, foe, actors: new Map(), dmgCache: new Map(), scale };
 
   // Own actors: active Pokémon plus healthy bench Pokémon that were brought.
@@ -557,13 +585,12 @@ function analyzeTurn(
     const mon = view.sides[me].mons[key] ?? (parsed.brought[me].includes(key) ? blankMon(key, me, b.species) : null);
     if (!mon || mon.fainted) continue;
     const action = myActions.find(a => a.monKey === key);
-    ctx.actors.set(key, makeActor(gen, view, mon, ownBeliefForTurn(gen, b, mon, action), { tera: action?.tera }));
+    ctx.actors.set(key, makeActor(gen, view, mon, ownBeliefForTurn(gen, b, mon, action)));
   }
   for (const [key, b] of foeB) {
     const mon = view.sides[foe].mons[key];
     if (!mon || mon.fainted) continue;
-    const action = t.actions.find(a => a.side === foe && a.monKey === key);
-    ctx.actors.set(key, makeActor(gen, view, mon, b, { tera: action?.tera && false }));
+    ctx.actors.set(key, makeActor(gen, view, mon, b));
   }
 
   const myActive = view.sides[me].active;
@@ -767,9 +794,17 @@ function analyzeTurn(
     };
   };
   const bestK = rows.findIndex(r => r.i === best.i && r.j === best.j);
+  // Their single most likely reply, used to replay the stronger play as one concrete story.
+  const likelyCol = q.reduce((b, v, c) => (v > q[b] ? c : b), 0);
+  const bestCard: PlayCard = {
+    ...card(bestK),
+    story: typicalStory(ctx, [A[rows[bestK].i], B[rows[bestK].j], cols[likelyCol].f0, cols[likelyCol].f1]),
+    against: [cols[likelyCol].f0, cols[likelyCol].f1].filter((o): o is Option => !!o).map(o => `${speciesOf(ctx, o.actorKey)}: ${o.label}`),
+  };
+  const known = keyFacts(ctx, me);
   const cards = {
     chosen: chosenK >= 0 && !partnerAssumed ? card(chosenK) : null,
-    best: card(bestK),
+    best: bestCard,
     safer: safeK !== bestK && safeK !== chosenK ? card(safeK) : null,
   };
 
@@ -849,7 +884,8 @@ function analyzeTurn(
     pWin: scale.pWin !== null ? r3(scale.pWin) : null,
     cards,
     luck: t.luck.map(l => ({ ...l, forYou: l.favours === me })),
-    facts: keyFacts(ctx, me),
+    facts: known.facts,
+    keyHits: known.hits,
     warnings: partnerAssumed
       ? [...t.warnings, "One Pokémon's choice was hidden (it could not act), so it is assumed to have picked its best option; only the visible choice is graded."]
       : t.warnings,
@@ -877,8 +913,9 @@ export function realizedValue(t: TurnRecord, me: SideID, scale: ValueScale): num
   return v * scale.factor;
 }
 
-function keyFacts(ctx: EvalCtx, me: SideID): string[] {
+function keyFacts(ctx: EvalCtx, me: SideID): { facts: string[]; hits: KeyHit[] } {
   const facts: string[] = [];
+  const hits: KeyHit[] = [];
   const mine = ctx.view.sides[me].active.filter(Boolean) as string[];
   const theirs = ctx.view.sides[other(me)].active.filter(Boolean) as string[];
   const best = (atk: string, def: string, onlyKnown: boolean) => {
@@ -900,13 +937,111 @@ function keyFacts(ctx: EvalCtx, me: SideID): string[] {
   };
   for (const a of mine) for (const d of theirs) {
     const b = best(a, d, true);
-    if (b) facts.push(`${speciesOf(ctx, a)} ${b.move} vs ${speciesOf(ctx, d)} (${ctx.actors.get(d)!.mon.hpPct}% HP): ${b.min}–${b.max}%, KO ${Math.round(b.ko * 100)}%`);
+    if (!b) continue;
+    facts.push(`${speciesOf(ctx, a)} ${b.move} vs ${speciesOf(ctx, d)} (${ctx.actors.get(d)!.mon.hpPct}% HP): ${b.min}–${b.max}%, KO ${Math.round(b.ko * 100)}%`);
+    hits.push({ attacker: speciesOf(ctx, a), move: b.move, defender: speciesOf(ctx, d), mine: true, min: b.min, max: Math.min(b.max, ctx.actors.get(d)!.mon.hpPct), ko: r3(b.ko), mean: b.mean });
   }
   for (const a of theirs) for (const d of mine) {
     const b = best(a, d, false);
-    if (b) facts.push(`Threat: ${speciesOf(ctx, a)} ${b.move} vs ${speciesOf(ctx, d)} (${ctx.actors.get(d)!.mon.hpPct}% HP): ${b.min}–${b.max}%, KO ${Math.round(b.ko * 100)}%`);
+    if (!b) continue;
+    facts.push(`Threat: ${speciesOf(ctx, a)} ${b.move} vs ${speciesOf(ctx, d)} (${ctx.actors.get(d)!.mon.hpPct}% HP): ${b.min}–${b.max}%, KO ${Math.round(b.ko * 100)}%`);
+    hits.push({ attacker: speciesOf(ctx, a), move: b.move, defender: speciesOf(ctx, d), mine: false, min: b.min, max: Math.min(b.max, ctx.actors.get(d)!.mon.hpPct), ko: r3(b.ko), mean: b.mean });
   }
-  return facts;
+  // The hits that matter most: likely KOs first, then the biggest damage; one each way when possible.
+  const rank = (h: KeyHit) => h.ko * 2 + h.mean / 100;
+  const ownTop = hits.filter(h => h.mine).sort((x, y) => rank(y) - rank(x))[0];
+  const theirTop = hits.filter(h => !h.mine).sort((x, y) => rank(y) - rank(x))[0];
+  const top = [theirTop, ownTop].filter((h): h is KeyHit => !!h && (h.ko >= 0.25 || h.mean >= 35));
+  return { facts, hits: top.map(h => ({ ...h, mean: Math.round(h.mean) })) };
+}
+
+/**
+ * One typical way a turn plays out: the given choices, move order from priority and speed,
+ * median damage rolls, no crits. Used to replay the stronger play on the board.
+ */
+function typicalStory(ctx: EvalCtx, plays: Array<Option | null>): StoryEvent[] {
+  const ev: StoryEvent[] = [];
+  // Game-style names: yours plain, theirs "the opposing X" (Illusion can make both sides look alike).
+  const nm = (k: string | null) => (k && ctx.actors.get(k)?.side !== ctx.me ? `the opposing ${speciesOf(ctx, k)}` : speciesOf(ctx, k));
+  const say = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+  const hp = new Map<string, number>();
+  for (const [k, a] of ctx.actors) hp.set(k, a.mon.hpPct);
+  const occupant: Record<SideID, Array<string | null>> = { p1: [...ctx.view.sides.p1.active], p2: [...ctx.view.sides.p2.active] };
+  const all = plays.filter((o): o is Option => !!o && o.kind !== 'none');
+  for (const o of all) {
+    if (o.kind !== 'switch' || !o.switchTo) continue;
+    const out = occupant[o.side][o.slot];
+    occupant[o.side][o.slot] = o.switchTo;
+    ev.push({
+      text: say(`${nm(out)} switches out for ${nm(o.switchTo)}.`),
+      switchIn: { side: o.side, slot: o.slot, key: o.switchTo, species: speciesOf(ctx, o.switchTo), hp: hp.get(o.switchTo) ?? 100 },
+    });
+  }
+  const movers = all.filter(o => o.kind === 'move' && o.move);
+  movers.sort((a, b) => {
+    const A = ctx.actors.get(a.actorKey)!, B = ctx.actors.get(b.actorKey)!;
+    const pa = priorityFor(ctx, A, a.move!), pb = priorityFor(ctx, B, b.move!);
+    if (pa !== pb) return pb - pa;
+    return pBefore(ctx, A, a.move!, B, b.move!) >= 0.5 ? -1 : 1;
+  });
+  const shielded = new Set<string>();
+  const flinched = new Set<string>();
+  for (const o of movers) {
+    const a = ctx.actors.get(o.actorKey)!;
+    const name = say(nm(a.key));
+    if ((hp.get(a.key) ?? 0) <= 0) continue;
+    if (flinched.has(a.key)) { ev.push({ text: `${name} flinches and can't move.` }); continue; }
+    const move = o.move!;
+    if (PROTECT_MOVES.has(move)) { shielded.add(a.key); ev.push({ text: `${name} protects itself.` }); continue; }
+    if (isStatus(move)) {
+      const tk = o.target?.kind === 'foe' || o.target?.kind === 'ally' ? occupant[o.target.kind === 'foe' ? other(o.side) : o.side][o.target.slot] : null;
+      ev.push({ text: `${name} uses ${move}${tk ? ` on ${nm(tk)}` : ''}.` });
+      continue;
+    }
+    const foeSide = other(o.side);
+    const alive = (k: string | null): k is string => !!k && (hp.get(k) ?? 0) > 0;
+    let defs: string[] = [];
+    const spread = targetKind(move) === 'spread';
+    if (spread) {
+      defs = occupant[foeSide].filter(alive);
+      if (moveData(move).target === 'allAdjacent') defs.push(...[occupant[o.side][1 - o.slot]].filter(alive));
+    } else if (o.target && (o.target.kind === 'foe' || o.target.kind === 'ally')) {
+      const side = o.target.kind === 'foe' ? foeSide : o.side;
+      let k = occupant[side][o.target.slot];
+      if (!alive(k) && o.target.kind === 'foe') k = occupant[side][1 - o.target.slot];
+      if (alive(k)) defs = [k];
+    }
+    if (!defs.length) { ev.push({ text: `${name} uses ${move}, but there's nothing left to hit.` }); continue; }
+    ev.push({ text: `${name} uses ${move}${spread ? '' : ` on ${nm(defs[0])}`}.` });
+    for (const d of defs) {
+      const dn = say(nm(d));
+      if (shielded.has(d) && ctx.actors.get(d)?.side !== o.side) { ev.push({ text: `${dn} is protected.`, key: d }); continue; }
+      const h = dmgHist(ctx, a.key, d, move);
+      if (!h) continue;
+      const before = hp.get(d) ?? 100;
+      let after = Math.max(0, before - histMedian(h));
+      const D = ctx.actors.get(d);
+      const sash = D ? D.cands.reduce((acc, c) => acc + (c.set.item === 'Focus Sash' || c.set.ability === 'Sturdy' ? c.p : 0), 0) : 0;
+      if (after <= 0 && before >= 100 && sash > 0.5) {
+        after = 1;
+        ev.push({ text: `${dn} hangs on with Focus Sash.`, key: d, hp: after });
+        hp.set(d, after);
+        continue;
+      }
+      hp.set(d, after);
+      if (move === 'Fake Out' && after > 0) flinched.add(d);
+      ev.push(after <= 0
+        ? { text: `${dn} is knocked out.`, key: d, hp: 0, faint: true }
+        : { text: `${dn} loses about ${Math.round(before - after)}%.`, key: d, hp: after });
+    }
+  }
+  return ev;
+}
+
+function histMedian(h: Float64Array): number {
+  let acc = 0;
+  for (let i = 0; i < h.length; i++) { acc += h[i]; if (acc >= 0.5) return i; }
+  return h.length - 1;
 }
 
 function summarize(side: SideID, name: string, turns: TurnAnalysis[]): PlayerSummary {

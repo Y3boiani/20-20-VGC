@@ -11,6 +11,8 @@ export interface MonView {
   baseSpecies: string;
   hpPct: number;
   fainted: boolean;
+  /** True once it has been on the field (team-preview-only Pokémon are listed but unseen). */
+  seen: boolean;
   status: string;
   boosts: Partial<Record<'atk' | 'def' | 'spa' | 'spd' | 'spe' | 'accuracy' | 'evasion', number>>;
   /** Item as revealed so far; empty when unknown. */

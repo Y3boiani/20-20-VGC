@@ -5,6 +5,7 @@ import { ThemeToggle } from './ThemeToggle';
 
 const LINKS = [
   { href: '/replay', label: 'Review a game' },
+  { href: '/meta', label: 'Meta' },
   { href: '/ideas', label: 'Team ideas' },
   { href: '/builder', label: 'Team builder' },
 ];

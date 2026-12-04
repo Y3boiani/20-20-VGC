@@ -7,13 +7,19 @@ import { gameStory, keyTurns } from '@/lib/plain';
 import { useAiStatus } from '@/lib/hooks/useAiStatus';
 import { AiSetupNote, Spinner } from '@/components/ui';
 import { GameStrip } from '@/components/GameStrip';
-import { KeyTurns, TurnCard, ViewSwitch, type ReviewView } from '@/components/TurnReview';
+import { KeyTurns, ViewSwitch, type ReviewView } from '@/components/TurnReview';
+import { ReplayMode, type ReplayTurn } from '@/components/ReplayMode';
 
 const VIEW_KEY = 'vgc-review-view';
 
 interface ReplayPayload {
   analysis: GameAnalysis;
-  replay: { id: string; preview: Record<SideID, string[]>; turns: Array<{ turn: number; log: string[] }> };
+  replay: {
+    id: string;
+    preview: Record<SideID, string[]>;
+    team: Record<SideID, Array<{ key: string; species: string }>>;
+    turns: ReplayTurn[];
+  };
 }
 
 export default function ReplayPage() {
@@ -123,13 +129,12 @@ export default function ReplayPage() {
             {view === 'detailed' && <TurningPoints a={data.analysis} />}
           </section>
 
-          <section className="space-y-4">
+          <div className="space-y-2">
             <h2 className="heading text-xl">Turn by turn</h2>
-            {turns.map(t => (
-              <TurnCard key={t.turn} t={t} view={view} note={notes?.turns.find(n => n.turn === t.turn)?.note}
-                log={data.replay.turns.find(r => r.turn === t.turn)?.log ?? []} />
-            ))}
-          </section>
+            <ReplayMode key={side} turns={turns} replay={data.replay.turns} me={side} team={data.replay.team}
+              preview={data.replay.preview} view={view}
+              notes={notes ? Object.fromEntries(notes.turns.map(n => [n.turn, n.note])) : undefined} />
+          </div>
 
           <details className="max-w-prose text-sm">
             <summary className="cursor-pointer font-semibold">How the judging works</summary>
