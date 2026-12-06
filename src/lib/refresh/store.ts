@@ -6,6 +6,7 @@
 import fs from 'fs';
 import fsp from 'fs/promises';
 import path from 'path';
+import { S3Store, s3ConfigFromEnv } from './s3store';
 
 export interface Store {
   get(key: string): Promise<string | null>;
@@ -76,9 +77,21 @@ export class FsStore implements Store {
   }
 }
 
-let shared: FsStore | null = null;
-/** The app's store. Swap the class here to move storage off the local disk. */
-export function dataStore(): FsStore {
-  shared ??= new FsStore();
+let shared: Store | null = null;
+/**
+ * The app's store: S3-compatible object storage when STORE_BUCKET is set (hosting), else the
+ * `data/` folder on this machine.
+ */
+export function dataStore(): Store {
+  if (!shared) {
+    const cfg = s3ConfigFromEnv();
+    shared = cfg ? new S3Store(cfg) : new FsStore();
+  }
   return shared;
+}
+
+/** The local store, when the app runs on one (lets hot paths use FsStore's sync reads). */
+export function localStore(): FsStore | null {
+  const s = dataStore();
+  return s instanceof FsStore ? s : null;
 }

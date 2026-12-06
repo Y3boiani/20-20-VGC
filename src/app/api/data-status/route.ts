@@ -3,7 +3,7 @@ import { activeFormats, hasUnknown } from '@/lib/refresh/job';
 import { readDays, readManifest } from '@/lib/refresh/compact';
 import { dataStore } from '@/lib/refresh/store';
 import { nextRefreshAt } from '@/lib/refresh/timer';
-import { readRegistry, syncRegistry } from '@/lib/registry';
+import { readRegistry, registryReady } from '@/lib/registry';
 import { FORMATS } from '@/lib/formats';
 
 export const runtime = 'nodejs';
@@ -16,10 +16,11 @@ const ago = (ms: number) => (ms >= 48 * HOUR ? `${Math.round(ms / (24 * HOUR))} 
 
 /** How fresh our own meta data is, per active format, and anything a person should know about. */
 export async function GET() {
-  syncRegistry();
+  await registryReady();
   const store = dataStore();
   const now = Date.now();
-  const hours = Number(process.env.REFRESH_EVERY_HOURS ?? (process.env.VERCEL ? 0 : 6));
+  // On Vercel the daily cron refreshes (the in-process timer is off there).
+  const hours = Number(process.env.REFRESH_EVERY_HOURS ?? (process.env.VERCEL ? 24 : 6));
   const { current, previous, upcoming } = activeFormats();
   const reg = await readRegistry(store);
   const problems: Problem[] = [];

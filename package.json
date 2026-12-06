@@ -11,9 +11,11 @@
     "calibrate": "tsx scripts/calibrate.ts",
     "ingest": "tsx scripts/refresh.ts --backfill",
     "refresh": "tsx scripts/refresh.ts",
-    "eval-sets": "tsx scripts/eval-sets.ts"
+    "eval-sets": "tsx scripts/eval-sets.ts",
+    "push-data": "tsx scripts/push-data.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
     "@google/genai": "^3.7.0",
     "@pkmn/client": "^0.7.4",
     "@pkmn/data": "^0.11.0",
@@ -36,5 +38,6 @@
     "typescript": "5.9",
     "vitest": "^5.1.2"
   },
-  "type": "module"
+  "type": "module",
+  "description": "Hindsight-free turn-by-turn reviews of Pokémon Showdown VGC replays, plus the live meta and a team builder for Pokémon Champions VGC."
 }

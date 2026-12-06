@@ -136,7 +136,8 @@ describe('refresh job', () => {
 describe('Smogon cache refresh', () => {
   const format: VGCFormat = { id: 'zz-test-smogon', name: 'Test', short: 'T', since: '2026-12', stats: [{ month: '2026-12', file: 'zz-new' }, { month: '2026-11', file: 'zz-old' }] };
   const data = (label: string): UsageData => ({ format: format.id, source: label, battles: 1, mons: {}, ranking: [] });
-  const file = path.join(process.cwd(), '.cache', 'usage', `${format.id}.json`);
+  const file = path.join(process.cwd(), 'data', 'cache', 'smogon', `${format.id}.json`);
+  beforeEach(() => fs.rmSync(file, { force: true }));
   afterEach(() => fs.rmSync(file, { force: true }));
 
   it('swaps a fallback for the preferred month once it is published, at most once a day', async () => {

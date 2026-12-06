@@ -164,7 +164,7 @@ const CARRY_OVER_TEAMS = 200;
 /** The rule book for a format: mechanics + overrides + learned + checked AI tags. */
 export async function loadRuleBook(format: VGCFormat): Promise<RuleBook> {
   const store = dataStore();
-  const stamp = store.mtimeSync(knowledgeKey(format.id));
+  const stamp = await store.mtime(knowledgeKey(format.id));
   const hit = cache.get(format.id);
   if (hit && hit.stamp === stamp) return hit.book;
   let extra: NeedRule[] = [];

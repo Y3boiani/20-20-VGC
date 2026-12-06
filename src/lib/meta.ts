@@ -82,23 +82,26 @@ export interface Meta {
   cores: MetaCore[];
 }
 
+/** Older place of the month files (this machine's disk); still read when the store has none. */
 const CACHE_DIR = path.join(process.cwd(), '.cache', 'usage', 'months');
+/** Store folder and key of Smogon's monthly stats, kept for the Meta page's trend charts. */
+export const MONTHS_PREFIX = 'cache/months';
+const monthKey = (key: string) => `${MONTHS_PREFIX}/${key}.json`;
 /** Months known not to be published yet, so a page view doesn't re-ask Smogon every time. */
 const missing = new Map<string, number>();
 const MISSING_TTL = 6 * 60 * 60 * 1000;
 
 async function month(format: VGCFormat, m: string): Promise<UsageData | null> {
   const key = `${format.id}-${m}`;
-  const file = path.join(CACHE_DIR, `${key}.json`);
   try {
-    return JSON.parse(await fs.readFile(file, 'utf8')) as UsageData;
+    const text = (await dataStore().get(monthKey(key))) ?? await fs.readFile(path.join(CACHE_DIR, `${key}.json`), 'utf8');
+    return JSON.parse(text) as UsageData;
   } catch { /* not cached */ }
   const miss = missing.get(key);
   if (miss && Date.now() - miss < MISSING_TTL) return null;
   const data = await fetchMonth(format, { month: m, file: format.id }).catch(() => null);
   if (!data) { missing.set(key, Date.now()); return null; }
-  await fs.mkdir(CACHE_DIR, { recursive: true });
-  await fs.writeFile(file, JSON.stringify(data));
+  await dataStore().put(monthKey(key), JSON.stringify(data));
   return data;
 }
 

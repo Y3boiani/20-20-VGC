@@ -6,7 +6,7 @@ import path from 'path';
 import { previousOf, type VGCFormat, type StatsSource } from './formats';
 import { genFor, itemName, moveName, abilityName } from './dex';
 import { dataStore } from './refresh/store';
-import { syncRegistry } from './registry';
+import { registryReady } from './registry';
 
 /** Probability distribution as [display name, probability] pairs, most likely first. */
 export type Dist = Array<[string, number]>;
@@ -48,8 +48,15 @@ const mem = new Map<string, Promise<UsageData | null>>();
 /** Store key of the built replay stats for a format (written by the refresh job). */
 export const statsKey = (formatId: string) => `stats/${formatId}.json`;
 const legacyReplayFile = (format: VGCFormat) => path.join(LEGACY_REPLAY_STATS_DIR, `${format.id}.json`);
-const smogonFile = (format: VGCFormat) => path.join(CACHE_DIR, `${format.id}.json`);
+/** Older place of the Smogon cache (this machine's disk); read when the store has none yet. */
+const legacySmogonFile = (format: VGCFormat) => path.join(CACHE_DIR, `${format.id}.json`);
+/** Store key of the cached Smogon stats for a format. */
+export const smogonKey = (formatId: string) => `cache/smogon/${formatId}.json`;
 const mtimeOf = (f: string) => { try { return fsSync.statSync(f).mtimeMs; } catch { return 0; } };
+/** When the format's Smogon cache last changed, wherever it is. */
+async function smogonStamp(format: VGCFormat) {
+  return (await dataStore().mtime(smogonKey(format.id))) || mtimeOf(legacySmogonFile(format));
+}
 
 /** Our own replay stats for the format (from the refresh job), or null when there are under 50 games. */
 export async function readReplayStats(format: VGCFormat): Promise<ReplayStats | null> {
@@ -71,13 +78,14 @@ async function readAllReplayStats(format: VGCFormat): Promise<ReplayStats | null
  * Usage priors for a format: our own replay stats blended with Smogon's when we have enough
  * replays, else Smogon's alone. Re-reads when either file changes (the refresh job rewrites them).
  */
-export function getUsage(format: VGCFormat): Promise<UsageData | null> {
-  syncRegistry();
+export async function getUsage(format: VGCFormat): Promise<UsageData | null> {
+  await registryReady();
+  const store = dataStore();
   const prev = previousOf(format);
   // A new regulation leans on the previous one's usage, so its key includes that one's files too.
-  const prevStamp = prev ? `${dataStore().mtimeSync(statsKey(prev.id))}@${mtimeOf(smogonFile(prev))}` : '';
-  const stamp = dataStore().mtimeSync(statsKey(format.id)) || mtimeOf(legacyReplayFile(format));
-  const key = `${format.id}@${stamp}@${mtimeOf(smogonFile(format))}@${prevStamp}`;
+  const prevStamp = prev ? `${await store.mtime(statsKey(prev.id))}@${await smogonStamp(prev)}` : '';
+  const stamp = (await store.mtime(statsKey(format.id))) || mtimeOf(legacyReplayFile(format));
+  const key = `${format.id}@${stamp}@${await smogonStamp(format)}@${prevStamp}`;
   let p = mem.get(key);
   if (!p) {
     p = loadBlended(format).catch(err => {
@@ -125,7 +133,8 @@ interface SmogonCache { data: UsageData; src: StatsSource | null; checkedAt: num
 
 async function readSmogonCache(format: VGCFormat): Promise<SmogonCache | null> {
   try {
-    const raw = JSON.parse(await fs.readFile(smogonFile(format), 'utf8'));
+    const text = (await dataStore().get(smogonKey(format.id))) ?? await fs.readFile(legacySmogonFile(format), 'utf8');
+    const raw = JSON.parse(text);
     if (raw && 'data' in raw && 'checkedAt' in raw) return raw as SmogonCache;
     // Older plain file: work out its source from the label ("Smogon 2026-11 gen9...regmc (1500+)").
     const data = raw as UsageData;
@@ -135,10 +144,7 @@ async function readSmogonCache(format: VGCFormat): Promise<SmogonCache | null> {
 }
 
 async function writeSmogonCache(format: VGCFormat, c: SmogonCache) {
-  await fs.mkdir(CACHE_DIR, { recursive: true });
-  const f = smogonFile(format);
-  await fs.writeFile(`${f}.tmp`, JSON.stringify(c));
-  await fs.rename(`${f}.tmp`, f);
+  await dataStore().put(smogonKey(format.id), JSON.stringify(c));
 }
 
 /** Smogon stats for a format: cached, or the first published source in `format.stats`. */

@@ -6,6 +6,11 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  // On object storage the regulation list loads asynchronously: have it before the first request.
+  if (process.env.STORE_BUCKET) {
+    const { registryReady } = await import('./lib/registry');
+    await registryReady().catch(err => console.error('registry load failed', err));
+  }
   const hours = Number(process.env.REFRESH_EVERY_HOURS ?? (process.env.VERCEL ? 0 : 6));
   if (!hours) return;
   const { startRefreshTimer } = await import('./lib/refresh/timer');

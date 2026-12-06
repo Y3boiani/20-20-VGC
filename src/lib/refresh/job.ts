@@ -23,7 +23,7 @@ import { emptyRegistry, showdownFormats, updateRegulations, type FormatSource, t
 import { combineDays, dayOf } from '../ingest/replayStats';
 import { backfill, DEFAULT_SAMPLE } from '../ingest/sample';
 import { refreshSmogon, statsKey } from '../usage';
-import { monthsSince } from '../meta';
+import { MONTHS_PREFIX, monthsSince } from '../meta';
 import { fetchNew, rawKey, rawPrefix, showdownFetcher, type Fetcher } from './fetchNew';
 import { compactRaw, daysPrefix, readDays, readManifest, rebuildDays, writeManifest, type Manifest } from './compact';
 import type { Store } from './store';
@@ -213,10 +213,15 @@ async function retire(store: Store, keep: Set<string>, months: boolean, now: Dat
   if (changed) await writeRegistry(store, reg);
   if (!months) return out;
   // Smogon month files: keep the months the Meta page charts for listed formats.
-  const monthsDir = path.join(process.cwd(), '.cache', 'usage', 'months');
   const wanted = new Set(FORMATS.flatMap(f => monthsSince(f.since).map(mo => `${f.id}-${mo}.json`)));
+  for (const k of await store.list(MONTHS_PREFIX)) {
+    const f = k.slice(MONTHS_PREFIX.length + 1);
+    if (f.endsWith('.json') && !wanted.has(f)) { await store.remove(k); out.push(`month file ${f}`); }
+  }
+  // The older place on this machine's disk (before month files moved into the store).
+  const monthsDir = path.join(process.cwd(), '.cache', 'usage', 'months');
   for (const f of await fs.readdir(monthsDir).catch(() => [] as string[])) {
-    if (f.endsWith('.json') && !wanted.has(f)) { await fs.rm(path.join(monthsDir, f), { force: true }); out.push(`month file ${f}`); }
+    if (f.endsWith('.json') && !wanted.has(f)) { await fs.rm(path.join(monthsDir, f), { force: true }).catch(() => {}); out.push(`month file ${f}`); }
   }
   return out;
 }
