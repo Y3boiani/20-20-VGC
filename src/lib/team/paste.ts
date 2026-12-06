@@ -20,6 +20,12 @@ export interface TeamSet {
 const STAT_NAMES: Record<string, StatKey> = { hp: 'hp', atk: 'atk', def: 'def', spa: 'spa', spd: 'spd', spe: 'spe' };
 const STAT_LABEL: Record<StatKey, string> = { hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' };
 
+/** "Adamant · 32 HP / 32 Atk / 2 SpD", or '' when the set has no spread yet. */
+export function spreadText(s: Pick<TeamSet, 'nature' | 'evs'>): string {
+  const sp = (Object.keys(STAT_LABEL) as StatKey[]).filter(k => s.evs?.[k]).map(k => `${s.evs[k]} ${STAT_LABEL[k]}`).join(' / ');
+  return [s.nature, sp].filter(Boolean).join(' · ');
+}
+
 function parseStats(s: string): Partial<Record<StatKey, number>> {
   const out: Partial<Record<StatKey, number>> = {};
   for (const part of s.split('/')) {

@@ -62,14 +62,71 @@
   --color-g-none: #4b577d;
 }
 
+/*
+ * Depth: two soft glows (brand red top left, data blue top right) and a faint dot grid that fades
+ * out down the page, all fixed behind the content. Cards sit on it with a layered, ink-tinted shadow
+ * and a hairline highlight on top. Bands tint a whole strip of the page to group a section.
+ */
+:root {
+  --glow-a: color-mix(in oklab, var(--color-accent) 13%, transparent);
+  --glow-b: color-mix(in oklab, var(--color-info) 12%, transparent);
+  --dot: color-mix(in oklab, var(--color-ink) 11%, transparent);
+  --band: color-mix(in oklab, var(--color-info) 7%, transparent);
+  --band-accent: color-mix(in oklab, var(--color-accent) 5%, transparent);
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 1px 2px rgb(23 32 58 / 0.06), 0 6px 18px -8px rgb(23 32 58 / 0.14);
+  --shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 2px 4px rgb(23 32 58 / 0.08), 0 12px 28px -10px rgb(23 32 58 / 0.22);
+}
+:root[data-theme="dark"] {
+  --glow-a: color-mix(in oklab, var(--color-accent) 11%, transparent);
+  --glow-b: color-mix(in oklab, var(--color-info) 14%, transparent);
+  --dot: color-mix(in oklab, var(--color-ink) 8%, transparent);
+  --band: color-mix(in oklab, var(--color-info) 11%, transparent);
+  --band-accent: color-mix(in oklab, var(--color-accent) 8%, transparent);
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.25), 0 8px 22px -10px rgb(0 0 0 / 0.5);
+  --shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 2px 4px rgb(0 0 0 / 0.3), 0 14px 32px -10px rgb(0 0 0 / 0.6);
+}
+
 html, body { background: var(--color-paper); color: var(--color-ink); }
-body { font-feature-settings: "tnum" 1; }
+body { font-feature-settings: "tnum" 1; isolation: isolate; overflow-x: clip; }
+body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+body::before {
+  background:
+    radial-gradient(56rem 36rem at 4% -8%, var(--glow-a), transparent 65%),
+    radial-gradient(52rem 36rem at 102% 2%, var(--glow-b), transparent 65%);
+}
+body::after {
+  background: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px) 0 0 / 22px 22px;
+  mask-image: linear-gradient(to bottom, black, transparent 75%);
+}
+
+/* The top bar: panel with the two glow colours bleeding in at the edges. */
+.masthead {
+  background:
+    linear-gradient(90deg, var(--glow-a), transparent 30%, transparent 70%, var(--glow-b)),
+    var(--color-panel);
+}
+
+/* A full-width tinted strip behind a section (the content keeps its column). */
+.band, .band-accent { position: relative; isolation: isolate; }
+.band::before, .band-accent::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset-block: -1.75rem; inset-inline: calc(50% - 50vw);
+  background: linear-gradient(to bottom, transparent, var(--band) 18%, var(--band) 82%, transparent);
+  border-block: 1px solid color-mix(in oklab, var(--color-info) 10%, transparent);
+}
+.band-accent::before {
+  background: linear-gradient(to bottom, transparent, var(--band-accent) 18%, var(--band-accent) 82%, transparent);
+  border-block-color: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
 
 /* Expanded heavy Archivo for headings: the type is the voice of the page. */
 .display { font-stretch: 125%; font-weight: 800; letter-spacing: -0.01em; line-height: 1.05; }
 .heading { font-stretch: 112%; font-weight: 700; letter-spacing: -0.005em; }
 
-.card { @apply rounded-md border border-line bg-panel p-4; }
+.card { @apply rounded-md border border-line bg-panel p-4; box-shadow: var(--shadow-card); }
+/* Cards you can click lift a little on hover. */
+.lift { transition: box-shadow 180ms ease-out, transform 180ms ease-out, border-color 150ms; }
+.lift:hover { box-shadow: var(--shadow-lift); transform: translateY(-1px); }
 .btn { @apply rounded-md bg-accent px-4 py-2 text-sm font-semibold text-on-accent shadow-sm transition-[background-color,transform] duration-150 hover:bg-accent-hover active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100; }
 .btn-ghost { @apply rounded-md border border-line bg-panel px-3 py-1.5 text-sm text-ink transition-[border-color,transform] duration-150 hover:border-accent active:scale-[0.97] disabled:opacity-40; }
 .input { @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm text-ink outline-none transition-colors focus:border-accent; }

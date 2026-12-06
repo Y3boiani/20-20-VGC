@@ -76,7 +76,8 @@ function OptionList({ options, chosen }: { options: Array<{ label: string; ev: n
   return (
     <div className="space-y-1">
       {options.map((o, i) => {
-        const isChosen = o.label === chosen || chosen.split(' + ').includes(o.label);
+        // Joint labels are "Species: action + Species: action"; per-slot lists match on the action half.
+        const isChosen = o.label === chosen || chosen.split(' + ').some(part => part === o.label || part.endsWith(`: ${o.label}`));
         return (
           <div key={i} title={num(o.ev)}>
             <div className={`flex justify-between gap-2 text-xs ${isChosen ? 'font-semibold text-info' : ''}`}>
@@ -102,7 +103,7 @@ export function KeyTurns({ turns }: { turns: TurnAnalysis[] }) {
       <h2 className="heading text-xl">Turns that mattered most</h2>
       <div className="grid gap-3 md:grid-cols-3">
         {turns.map(t => (
-          <a key={t.turn} href={`#turn-${t.turn}`} className="card block space-y-1 !p-4 hover:ring-2 hover:ring-ink">
+          <a key={t.turn} href={`#turn-${t.turn}`} className="card lift block space-y-1 !p-4 hover:ring-2 hover:ring-ink">
             <div className="flex items-center justify-between gap-2"><span className="heading">Turn {t.turn}</span><GradeBadge grade={t.grade} /></div>
             <p className="text-sm">{keyTurnLine(t)}</p>
           </a>

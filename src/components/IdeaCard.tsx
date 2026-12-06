@@ -6,8 +6,9 @@ import { BUILDER_STORAGE } from '@/lib/storage';
 import { openInBuilder as putInBuilder } from '@/lib/saved';
 import { Sprite } from './ui';
 import { ItemIcon } from './ItemIcon';
+import { spreadText } from '@/lib/team/paste';
 
-/** One AI-drafted team: members, game plan, leads, a quick check, and buttons to use it. */
+/** One team the app built: members, game plan, leads, why each was picked, a quick check, and buttons to use it. */
 export function IdeaCard({ idea, format }: { idea: TeamIdea; format: string }) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
@@ -28,8 +29,12 @@ export function IdeaCard({ idea, format }: { idea: TeamIdea; format: string }) {
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="heading text-2xl">{idea.name}</h2>
           <span className="text-sm font-medium text-muted">{idea.style}</span>
+          <span className="chip !py-0.5 text-xs text-muted" title={idea.writtenBy === 'ai' ? 'The app picked the team; Gemini wrote the explanation from the app’s facts.' : 'The app picked the team and wrote this summary.'}>
+            {idea.writtenBy === 'ai' ? 'Built by the app · explained by AI' : 'Built by the app'}
+          </span>
         </div>
         <p className="max-w-prose leading-relaxed">{idea.summary}</p>
+        {idea.evidence && <p className="text-sm text-info">{idea.evidence}</p>}
       </header>
 
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -41,6 +46,7 @@ export function IdeaCard({ idea, format }: { idea: TeamIdea; format: string }) {
             </div>
             <div className="font-semibold leading-tight">{s.species}</div>
             <div className="text-xs text-muted">{s.item ?? 'No item'}</div>
+            {spreadText(s) && <div className="mt-0.5 text-[11px] leading-tight tabular-nums text-muted" title="Nature and Stat Points">{spreadText(s)}</div>}
             {idea.roles[s.species] && <div className="mt-1 text-xs">{idea.roles[s.species]}</div>}
           </li>
         ))}
@@ -52,6 +58,14 @@ export function IdeaCard({ idea, format }: { idea: TeamIdea; format: string }) {
             <h3 className="font-semibold">How it plays</h3>
             <p className="max-w-prose leading-relaxed text-muted">{idea.gamePlan}</p>
           </div>
+          {idea.combos.length > 0 && (
+            <div>
+              <h3 className="font-semibold">Why these work together</h3>
+              <ul className="mt-1 space-y-1 text-sm">
+                {idea.combos.slice(0, 4).map((c, i) => <li key={i}><span className="font-medium text-info">✦ {c.title}</span> <span className="text-muted">{c.why}</span></li>)}
+              </ul>
+            </div>
+          )}
           {idea.leads.length > 0 && (
             <div>
               <h3 className="font-semibold">Good leads</h3>
@@ -89,10 +103,23 @@ export function IdeaCard({ idea, format }: { idea: TeamIdea; format: string }) {
         <summary className="cursor-pointer text-muted hover:text-ink">See the full sets</summary>
         <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-panel2 p-3 text-xs">{idea.paste}</pre>
       </details>
-      {idea.fixes.length > 0 && (
+      {idea.picks.length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-muted hover:text-ink">What we fixed in the AI&apos;s draft ({idea.fixes.length})</summary>
-          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-muted">{idea.fixes.map((f, i) => <li key={i}>{f}</li>)}</ul>
+          <summary className="cursor-pointer text-muted hover:text-ink">Why these six</summary>
+          <ol className="mt-2 space-y-1">
+            {idea.picks.map(p => (
+              <li key={p.name} className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-medium">{p.name}</span>
+                <span className="text-muted">{p.reasons.map(r => r.text).join(' · ')}</span>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {idea.notes.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted hover:text-ink">Notes on the sets ({idea.notes.length})</summary>
+          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-muted">{idea.notes.map((f, i) => <li key={i}>{f}</li>)}</ul>
         </details>
       )}
     </article>

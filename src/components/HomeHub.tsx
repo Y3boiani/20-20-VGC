@@ -46,7 +46,7 @@ export function HomeHub() {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           {current && (
-            <Link href="/builder" className="card block space-y-2 transition-colors hover:border-accent">
+            <Link href="/builder" className="card lift block space-y-2 hover:border-accent">
               <p className="text-sm text-muted">In the builder</p>
               <p className="heading text-lg">{current.name || 'Your current team'}</p>
               <div className="flex flex-wrap">{current.team.map((s, i) => <Sprite key={i} species={s.species} size={44} />)}</div>

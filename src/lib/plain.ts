@@ -61,7 +61,7 @@ export function gameStory(a: GameAnalysis, side: SideID): string[] {
   }
 
   const worst = [...turns].filter(t => (t.regret ?? 0) > 0.1).sort((x, y) => (y.regret ?? 0) - (x.regret ?? 0))[0];
-  if (worst) lines.push(`The costliest choice was turn ${worst.turn}: ${worst.best} was the better play.`);
+  if (worst) lines.push(`The costliest choice was turn ${worst.turn}: ${plainAction(worst.best)} was the better play.`);
   else if (graded.length) lines.push('No choice gave away much.');
 
   const luck = a.summary[side].luckBalance;
@@ -84,16 +84,27 @@ function biggest(turns: TurnAnalysis[], f: (t: TurnAnalysis) => number | null): 
 // Turn cards
 // ---------------------------------------------------------------------------------------------
 
-/** Engine option labels in plain words: "Switch → Whimsicott" becomes "switch to Whimsicott". */
+/**
+ * Engine option labels in plain words. One slot: "Switch → Whimsicott" becomes "switch to Whimsicott".
+ * A joint play names who does what: "Amoonguss: Protect + Incineroar: Switch → Rillaboom" becomes
+ * "Amoonguss: Protect · Incineroar switches to Rillaboom".
+ */
 export function plainAction(label: string): string {
-  return label.split(' + ').map(part => {
-    const hidden = /^Hidden \((.*)\)$/.exec(part);
-    if (hidden) return `couldn't move (${hidden[1]})`;
-    if (part.startsWith('Switch → ')) return `switch to ${part.slice(9)}`;
-    if (part.endsWith(' (spread)')) return `${part.slice(0, -9)} (hits both)`;
-    if (part.includes(' → ally ')) return part.replace(' → ally ', ' on ally ');
-    return part.replace(' → ', ' into ');
-  }).join(' + ');
+  const parts = label.split(' + ').map(part => {
+    // "Species: action". Moves never contain ": ", so the last one splits off the actor.
+    const cut = part.lastIndexOf(': ');
+    const actor = cut > 0 ? part.slice(0, cut) : '';
+    const what = cut > 0 ? part.slice(cut + 2) : part;
+    const hidden = /^Hidden \((.*)\)$/.exec(what);
+    if (hidden) return actor ? `${actor} couldn't move (${hidden[1]})` : `couldn't move (${hidden[1]})`;
+    if (what.startsWith('Switch → ')) return actor ? `${actor} switches to ${what.slice(9)}` : `switch to ${what.slice(9)}`;
+    let words = what;
+    if (words.endsWith(' (spread)')) words = `${words.slice(0, -9)} (hits both)`;
+    else if (words.includes(' → ally ')) words = words.replace(' → ally ', ' on ally ');
+    else words = words.replace(' → ', ' into ');
+    return actor ? `${actor}: ${words}` : words;
+  });
+  return parts.join(parts.some(p => p.includes(': ') || p.includes(' switches to ')) ? ' · ' : ' + ');
 }
 
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as { input: string; teams?: Partial<Record<SideID, string>> };
+    const body = (await req.json()) as { input: string; teams?: Partial<Record<SideID, string>>; closedSheets?: boolean };
     const raw = await loadReplay(body.input ?? '');
     const parsed = parseReplay(raw);
     if (!parsed.turns.length) throw new Error('This replay has no turns to analyse.');
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       const paste = body.teams?.[side];
       if (paste?.trim()) teams[side] = importTeam(paste).map(s => ({ ...s, species: s.species, moves: s.moves }));
     }
-    const analysis = analyzeBattle(parsed, format, usage, { teams });
+    const analysis = analyzeBattle(parsed, format, usage, { teams, closedSheets: !!body.closedSheets });
     return NextResponse.json({
       analysis,
       replay: {

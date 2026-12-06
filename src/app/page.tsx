@@ -40,7 +40,7 @@ export default function Home() {
 
       <HomeHub />
 
-      <section className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
+      <section className="band grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
         {TOOLS.map(t => (
           <Link key={t.href} href={t.href} className="group block border-t-4 border-ink pt-3">
             <h2 className="heading text-xl group-hover:underline group-hover:underline-offset-4">{t.title}</h2>

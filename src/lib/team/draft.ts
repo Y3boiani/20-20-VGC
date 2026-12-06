@@ -10,13 +10,19 @@ import { ABILITY_IMMUNITY, ALL_TYPES, effectiveness, toID, type Generation, type
 import type { UsageData, UsageMon } from '../usage';
 import type { StatKey, TeamSet } from './paste';
 import { ROLE_LABEL, usualRoles, type RoleId } from './roles';
+import { fieldClashes, findCombos, type SynergyMon } from '../knowledge/synergy';
+
+/** A usage entry as the synergy rules see it: top ability, moves on at least 30% of sets. */
+function synergyMon(name: string, u: UsageMon | undefined): SynergyMon {
+  return { species: name, ability: u?.abilities[0]?.[0], moves: (u?.moves ?? []).filter(([m, p]) => m && p >= 0.3).map(([m]) => m) };
+}
 
 export const MAX_MEGAS = 2;
 
 export const baseOf = (name: string) => name.replace(/-Mega(-[XYZ])?$/, '');
 export const isMega = (name: string) => /-Mega(-[XYZ])?$/.test(name);
 
-export interface Reason { kind: 'partner' | 'cover' | 'role' | 'threat' | 'usage' | 'mega'; text: string }
+export interface Reason { kind: 'partner' | 'synergy' | 'clash' | 'cover' | 'role' | 'threat' | 'usage' | 'mega'; text: string; why?: string }
 
 export interface Suggestion {
   name: string;
@@ -121,6 +127,7 @@ export function suggest(gen: Generation, usage: UsageData | null, names: string[
   const bases = new Set(team.map(m => baseOf(m.name)));
   const threats = threatsTo(gen, usage, team);
   const pickUsage = team.map(m => findUsage(usage, m.name));
+  const pickSyn = team.map((m, i) => synergyMon(m.name, pickUsage[i]));
 
   const out: Suggestion[] = [];
   for (const name of usage.ranking.slice(0, 80)) {
@@ -137,7 +144,21 @@ export function suggest(gen: Generation, usage: UsageData | null, names: string[
       partner += p / team.length;
       if (p > bestPartner[1]) bestPartner = [team[i].name, p];
     });
-    if (bestPartner[1] >= 0.08) reasons.push({ kind: 'partner', text: `On ${pct(bestPartner[1])} of ${bestPartner[0]} teams`, w: bestPartner[1] * 2.5 });
+    if (bestPartner[1] >= 0.08) {
+      // Lift: how much more often than its usual rate, so "everyone brings it" doesn't read as synergy.
+      const lift = c.usage ? bestPartner[1] / c.usage : 0;
+      reasons.push({ kind: 'partner', text: `On ${pct(bestPartner[1])} of ${bestPartner[0]} teams${lift >= 1.3 ? ` (${lift.toFixed(1)}× usual)` : ''}`, w: bestPartner[1] * 2.5 });
+    }
+
+    // Mechanic combos with the picks (Lightning Rod + Discharge, setter + abuser, ...).
+    const mine = synergyMon(c.name, findUsage(usage, name));
+    const combos = team.length ? findCombos(gen, [...pickSyn, mine]).filter(x => x.members.includes(c.name) && x.members.length > 1) : [];
+    const synergy = Math.min(1.5, combos.reduce((a, x) => a + x.strength * 0.25, 0));
+    for (const x of combos.slice(0, 2)) {
+      const others = x.members.filter(m => m !== c.name);
+      const text = ['trick-room', 'tailwind', 'commander', 'type-cover'].includes(x.kind) ? `${x.kind === 'type-cover' ? 'Typing' : x.title} with ${others[0]}` : x.title;
+      reasons.push({ kind: 'synergy', text, why: x.why, w: x.strength * 0.4 });
+    }
 
     // Weaknesses it covers, and any it adds.
     const after = problemTypes(gen, [...team, c]);
@@ -158,14 +179,19 @@ export function suggest(gen: Generation, usage: UsageData | null, names: string[
 
     // With nothing picked yet, the most used Pokémon simply come first.
     let score = !team.length ? c.usage
-      : partner * 2.5 + Math.min(3, resists.length) * 0.35 + fills.length * 0.6 + Math.min(3, checks.length) * 0.5 + c.usage * 1.5 - adds.length * 0.3;
+      : partner * 2.5 + synergy + Math.min(3, resists.length) * 0.35 + fills.length * 0.6 + Math.min(3, checks.length) * 0.5 + c.usage * 1.5 - adds.length * 0.3;
+    // Its weather or terrain would overwrite one the picks already set.
+    if (team.length && !fieldClashes(pickSyn) && fieldClashes([...pickSyn, mine])) {
+      score -= 0.8;
+      reasons.unshift({ kind: 'clash', text: 'Its weather or terrain clashes with your picks', why: fieldClashes([...pickSyn, mine]) ?? undefined, w: 98 });
+    }
     if (isMega(name) && summary.megas >= MAX_MEGAS) {
       score -= 1;
       reasons.unshift({ kind: 'mega', text: `Mega number ${summary.megas + 1}: only one Mega Evolves per game`, w: 99 });
     }
     out.push({
       name, types: c.types, usage: c.usage, score, fixes, adds, roles: c.roles,
-      reasons: reasons.sort((a, b) => b.w - a.w).slice(0, 3).map(({ kind, text }) => ({ kind, text })),
+      reasons: reasons.sort((a, b) => b.w - a.w).slice(0, 3).map(({ kind, text, why }) => ({ kind, text, ...(why ? { why } : {}) })),
     });
   }
   out.sort((a, b) => b.score - a.score);
@@ -173,6 +199,13 @@ export function suggest(gen: Generation, usage: UsageData | null, names: string[
 }
 
 const STAT_ORDER: StatKey[] = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+
+/** Usage-style spread array (HP/Atk/Def/SpA/SpD/Spe) to a set's stat map. */
+export function spreadEVs(arr: number[]): TeamSet['evs'] {
+  const evs: TeamSet['evs'] = {};
+  arr.forEach((v, i) => { if (v) evs[STAT_ORDER[i]] = v; });
+  return evs;
+}
 
 /** Mega Stone → the species it belongs to. */
 export function megaStones(gen: Generation): Map<string, string> {
@@ -184,33 +217,4 @@ export function megaStones(gen: Generation): Map<string, string> {
   return out;
 }
 
-/**
- * Fill each pick with its most common set. Item Clause aware: when an item is already held, the
- * next most common one is used and a note says so. Megas are stored as the base species holding the stone.
- */
-export function fillSets(gen: Generation, usage: UsageData | null, names: string[]): { team: TeamSet[]; notes: string[] } {
-  const stones = megaStones(gen);
-  const taken = new Set<string>();
-  const notes: string[] = [];
-  const team = names.map((name): TeamSet => {
-    const sp = gen.species.get(toID(name));
-    const species = baseOf(sp?.name ?? name);
-    const u = findUsage(usage, name);
-    if (!u) {
-      return { species, ability: Object.values(sp?.abilities ?? {})[0], evs: {}, moves: [] };
-    }
-    const legal = u.items.map(([i]) => i).filter(i => i && (!stones.has(i) || stones.get(i) === species));
-    const item = legal.find(i => !taken.has(i));
-    if (item) taken.add(item);
-    if (legal[0] && item !== legal[0]) notes.push(`${legal[0]} was already taken, so ${species} holds ${item ?? 'nothing'} (its next most common item).`);
-    const spread = u.spreads[0];
-    const evs: TeamSet['evs'] = {};
-    spread?.evs.forEach((v, i) => { if (v) evs[STAT_ORDER[i]] = v; });
-    return {
-      species, item, ability: u.abilities[0]?.[0], nature: spread?.nature, evs,
-      moves: u.moves.filter(([m]) => m).slice(0, 4).map(([m]) => m),
-    };
-  });
-  return { team, notes };
-}
 

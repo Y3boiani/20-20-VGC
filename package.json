@@ -8,7 +8,10 @@
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "calibrate": "tsx scripts/calibrate.ts"
+    "calibrate": "tsx scripts/calibrate.ts",
+    "ingest": "tsx scripts/refresh.ts --backfill",
+    "refresh": "tsx scripts/refresh.ts",
+    "eval-sets": "tsx scripts/eval-sets.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

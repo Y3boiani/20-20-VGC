@@ -1,7 +1,7 @@
 'use client';
 import type { TurnAnalysis } from '@/lib/engine/analyze';
 import { GRADE_FILL } from './ui';
-import { GRADE_LABEL } from '@/lib/plain';
+import { GRADE_LABEL, plainAction } from '@/lib/plain';
 
 const LANE_H = 20; // px each way from the baseline in the swing lanes
 const CAP = 0.6; // a swing of 0.6 Pokémon (a KO-sized swing) fills the lane
@@ -26,13 +26,13 @@ export function GameStrip({ turns }: { turns: TurnAnalysis[] }) {
   if (!turns.length) return null;
   const lanes = 'grid grid-cols-[7.5rem_1fr] items-center gap-x-3';
   return (
-    <figure className="overflow-x-auto">
+    <figure className="relative overflow-x-auto">
       <div className="min-w-[36rem] space-y-1">
         <div className={lanes}>
           <span className="text-sm font-semibold">Your call</span>
           <div className="flex gap-0.5">
             {turns.map(t => (
-              <a key={t.turn} href={`#turn-${t.turn}`} title={`Turn ${t.turn}: ${GRADE_LABEL[t.grade]}. ${t.chosen}`}
+              <a key={t.turn} href={`#turn-${t.turn}`} title={`Turn ${t.turn}: ${GRADE_LABEL[t.grade]}. ${plainAction(t.chosen)}`}
                 className={`h-9 flex-1 rounded-[2px] ${GRADE_FILL[t.grade]} hover:outline-2 hover:outline-ink`}>
                 <span className="sr-only">Turn {t.turn}, {GRADE_LABEL[t.grade]}</span>
               </a>

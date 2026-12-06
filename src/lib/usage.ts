@@ -1,7 +1,11 @@
 import fs from 'fs/promises';
+import fsSync from 'fs';
+import { blendUsage, type ReplayStats } from './ingest/replayStats';
+import { genericSpreads } from './engine/belief';
 import path from 'path';
 import type { VGCFormat, StatsSource } from './formats';
 import { genFor, itemName, moveName, abilityName } from './dex';
+import { dataStore } from './refresh/store';
 
 /** Probability distribution as [display name, probability] pairs, most likely first. */
 export type Dist = Array<[string, number]>;
@@ -34,36 +38,116 @@ export interface UsageData {
 }
 
 const CACHE_DIR = path.join(process.cwd(), '.cache', 'usage');
+/** Older location of our replay stats (before the refresh job); still read as a fallback. */
+const LEGACY_REPLAY_STATS_DIR = path.join(CACHE_DIR, 'replays');
+/** Fewer replays than this and our own numbers are too noisy to use. */
+export const MIN_REPLAY_GAMES = 50;
 const mem = new Map<string, Promise<UsageData | null>>();
 
+/** Store key of the built replay stats for a format (written by the refresh job). */
+export const statsKey = (formatId: string) => `stats/${formatId}.json`;
+const legacyReplayFile = (format: VGCFormat) => path.join(LEGACY_REPLAY_STATS_DIR, `${format.id}.json`);
+const smogonFile = (format: VGCFormat) => path.join(CACHE_DIR, `${format.id}.json`);
+const mtimeOf = (f: string) => { try { return fsSync.statSync(f).mtimeMs; } catch { return 0; } };
+
+/** Our own replay stats for the format (from the refresh job), or null. */
+export async function readReplayStats(format: VGCFormat): Promise<ReplayStats | null> {
+  const text = (await dataStore().get(statsKey(format.id))) ?? await fs.readFile(legacyReplayFile(format), 'utf8').catch(() => null);
+  if (!text) return null;
+  try {
+    const stats = JSON.parse(text) as ReplayStats;
+    return stats.games >= MIN_REPLAY_GAMES ? stats : null;
+  } catch { return null; }
+}
+
+/**
+ * Usage priors for a format: our own replay stats blended with Smogon's when we have enough
+ * replays, else Smogon's alone. Re-reads when either file changes (the refresh job rewrites them).
+ */
 export function getUsage(format: VGCFormat): Promise<UsageData | null> {
-  let p = mem.get(format.id);
+  const stamp = dataStore().mtimeSync(statsKey(format.id)) || mtimeOf(legacyReplayFile(format));
+  const key = `${format.id}@${stamp}@${mtimeOf(smogonFile(format))}`;
+  let p = mem.get(key);
   if (!p) {
-    p = loadUsage(format).catch(err => {
+    p = loadBlended(format).catch(err => {
       console.error('usage load failed', format.id, err);
-      mem.delete(format.id);
+      mem.delete(key);
       return null;
     });
-    mem.set(format.id, p);
+    mem.set(key, p);
   }
   return p;
 }
 
-async function loadUsage(format: VGCFormat): Promise<UsageData | null> {
-  const file = path.join(CACHE_DIR, `${format.id}.json`);
-  try {
-    return JSON.parse(await fs.readFile(file, 'utf8')) as UsageData;
-  } catch { /* not cached yet */ }
+async function loadBlended(format: VGCFormat): Promise<UsageData | null> {
+  const [smogon, own] = await Promise.all([loadUsage(format), readReplayStats(format)]);
+  if (!own) return smogon;
+  // Smogon's file for this exact regulation, or a fallback from an earlier one?
+  const same = !!smogon && smogon.source.includes(`${format.id} (`);
+  const out = blendUsage(own.usage, smogon, same);
+  // Pokémon new to this regulation have no Smogon spreads yet: give them a standard one.
+  const gen = genFor(format);
+  for (const m of Object.values(out.mons)) {
+    if (!m.spreads.length) m.spreads = genericSpreads(gen, m.name.replace(/-Mega(-[XYZ])?$/, ''), format, m.moves.filter(([, p]) => p >= 0.3).map(([x]) => x)).slice(0, 1).map(s => ({ ...s, p: 1 }));
+  }
+  return out;
+}
 
+/** The Smogon cache file: the data, which source it came from, and when we last looked for a better one. */
+interface SmogonCache { data: UsageData; src: StatsSource | null; checkedAt: number }
+
+async function readSmogonCache(format: VGCFormat): Promise<SmogonCache | null> {
+  try {
+    const raw = JSON.parse(await fs.readFile(smogonFile(format), 'utf8'));
+    if (raw && 'data' in raw && 'checkedAt' in raw) return raw as SmogonCache;
+    // Older plain file: work out its source from the label ("Smogon 2026-11 gen9...regmc (1500+)").
+    const data = raw as UsageData;
+    const src = format.stats.find(s => data.source?.includes(`${s.month} ${s.file} `)) ?? null;
+    return { data, src, checkedAt: 0 };
+  } catch { return null; }
+}
+
+async function writeSmogonCache(format: VGCFormat, c: SmogonCache) {
+  await fs.mkdir(CACHE_DIR, { recursive: true });
+  const f = smogonFile(format);
+  await fs.writeFile(`${f}.tmp`, JSON.stringify(c));
+  await fs.rename(`${f}.tmp`, f);
+}
+
+/** Smogon stats for a format: cached, or the first published source in `format.stats`. */
+async function loadUsage(format: VGCFormat): Promise<UsageData | null> {
+  const cached = await readSmogonCache(format);
+  if (cached) return cached.data;
   for (const src of format.stats) {
     const data = await fetchMonth(format, src);
     if (data) {
-      await fs.mkdir(CACHE_DIR, { recursive: true });
-      await fs.writeFile(file, JSON.stringify(data));
+      await writeSmogonCache(format, { data, src, checkedAt: Date.now() });
       return data;
     }
   }
   return null;
+}
+
+/**
+ * Looks for a better Smogon source than the cached one, at most once a day: a fallback (another
+ * regulation's month) gets replaced as soon as the preferred month is published. Run by the
+ * refresh job, never on a page view.
+ */
+export async function refreshSmogon(format: VGCFormat, now = Date.now(), fetcher = fetchMonth): Promise<string> {
+  const cached = await readSmogonCache(format);
+  const idx = cached?.src ? format.stats.findIndex(s => s.month === cached.src!.month && s.file === cached.src!.file) : -1;
+  if (cached && idx === 0) return `Smogon ${cached.src!.month} is current`;
+  if (cached && now - cached.checkedAt < 24 * 3600_000) return 'Smogon checked within the last day';
+  const better = idx >= 0 ? format.stats.slice(0, idx) : format.stats;
+  for (const src of better) {
+    const data = await fetcher(format, src).catch(() => null);
+    if (data) {
+      await writeSmogonCache(format, { data, src, checkedAt: now });
+      return `Smogon updated to ${src.month} ${src.file}`;
+    }
+  }
+  if (cached) await writeSmogonCache(format, { ...cached, checkedAt: now });
+  return cached ? `No newer Smogon stats than ${cached.src?.month ?? 'the cached month'}` : 'No Smogon stats published';
 }
 
 const TOP = { items: 12, moves: 24, spreads: 12, abilities: 4, teammates: 20 };

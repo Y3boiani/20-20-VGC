@@ -3,12 +3,15 @@
  * most-used Pokémon (each on its most common set). Pure: usage data is passed in.
  */
 import type { Generation, SetSpec, StatID, TypeName } from '../dex';
+import { fitOf, makeRuleBook, type FeatureKind, type RuleBook, type SetLike } from '../knowledge/needs';
 import { ABILITY_IMMUNITY, ALL_TYPES, damage, effectiveness, genFor, makePokemon, toID, Field } from '../dex';
 import { MAX_SP, MAX_SP_TOTAL, type VGCFormat } from '../formats';
 import type { UsageData, UsageMon } from '../usage';
 import { megaFormeFor } from '../engine/belief';
 import type { TeamSet } from './paste';
 import { ROLES, rolesOf, type RoleId } from './roles';
+import { fieldClashes, findCombos, oftenPaired, type Combo, type PairStat } from '../knowledge/synergy';
+import { archetypeMix, type ArchetypeShare } from '../knowledge/archetypes';
 
 export interface MemberInfo {
   species: string;
@@ -56,6 +59,12 @@ export interface TeamReport {
   roles: Array<{ id: RoleId; label: string; hint: string; by: string[] }>;
   /** Each member's Speed against the meta's common Speeds. */
   speed: SpeedBench[];
+  /** Mechanic-level combos with a one-line why (knowledge/synergy.ts). */
+  combos: Combo[];
+  /** Pairs players bring together far more than chance (co-usage lift). */
+  pairs: PairStat[];
+  /** Archetype mix, e.g. 70% Trick Room, 30% Balance. */
+  mix: ArchetypeShare[];
 }
 
 export interface SpeedBench {
@@ -98,7 +107,7 @@ export function usageSpec(u: UsageMon, format: VGCFormat, gen: Generation): SetS
   };
 }
 
-export function analyzeTeam(team: TeamSet[], format: VGCFormat, usage: UsageData | null): TeamReport {
+export function analyzeTeam(team: TeamSet[], format: VGCFormat, usage: UsageData | null, book: RuleBook = makeRuleBook()): TeamReport {
   const gen = genFor(format);
   const specs = team.map(s => toSpec(s, gen, format));
   const findings: TeamReport['findings'] = [];
@@ -286,8 +295,28 @@ export function analyzeTeam(team: TeamSet[], format: VGCFormat, usage: UsageData
   const roles = ROLES.map(r => ({ ...r, by: specs.filter((_, i) => roleBy[i].includes(r.id)).map(s => s.species) }));
   const speed = speedBench(members, meta);
 
+  // --- synergy and archetype -----------------------------------------------------------------------
+  const syn = specs.map(s => ({ species: s.species, ability: s.ability, moves: s.moves ?? [], item: s.item }));
+  const combos = findCombos(gen, syn);
+  const clash = fieldClashes(syn);
+  if (clash) findings.push({ level: 'warn', text: clash });
+  const pairs = oftenPaired(usage, specs.map(s => s.species));
+  const mix = archetypeMix(gen, syn);
+
   members.forEach(m => m.issues.forEach(i => findings.push({ level: 'bad', text: `${m.species}: ${i}` })));
-  return { format: format.id, members, defense, offenseGaps, archetype, meta, threats, findings, suggestions: suggestions.slice(0, 6), roles, speed };
+  // Sets that don't fit the rest of the team. Your choices are never changed, only flagged.
+  const sets: SetLike[] = team.map(s => ({ species: s.species, ability: s.ability, item: s.item, moves: s.moves.filter(Boolean) }));
+  const fitSeen = new Set<string>();
+  team.forEach(s => {
+    const parts: Array<[FeatureKind, string | undefined]> = [...s.moves.map(m => ['move', m] as [FeatureKind, string]), ['item', s.item], ['ability', s.ability]];
+    for (const [kind, name] of parts) {
+      if (!name) continue;
+      const fit = fitOf(book, kind, name, sets);
+      const text = fit.problem && `${s.species}: ${fit.problem}.`;
+      if (text && !fitSeen.has(text)) { fitSeen.add(text); findings.push({ level: 'warn', text: fit.strong ? text : `${text} It may still be a deliberate choice.` }); }
+    }
+  });
+  return { format: format.id, members, defense, offenseGaps, archetype, meta, threats, findings, suggestions: suggestions.slice(0, 6), roles, speed, combos, pairs, mix };
 }
 
 /** Where each member sits against the meta's Speeds (usage-weighted; ties count as half). */

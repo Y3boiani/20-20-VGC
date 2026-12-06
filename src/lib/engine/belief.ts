@@ -11,6 +11,7 @@ import { MAX_SP, type VGCFormat } from '../formats';
 import type { DamageObservation, FieldView, FullSet, MonView, SideID, TurnRecord } from '../replay/types';
 import type { Dist, Spread, UsageData, UsageMon } from '../usage';
 import { params } from './params';
+import { speciesAbilities, type Deduction } from './deduce';
 
 export interface Candidate {
   set: SetSpec;
@@ -44,7 +45,7 @@ function spreadLabel(s: Spread) {
 }
 
 /** Fallback spreads for species with no usage data: one offensive, one bulky. */
-function genericSpreads(gen: Generation, species: string, format: VGCFormat, knownMoves: string[] = []): Spread[] {
+export function genericSpreads(gen: Generation, species: string, _format?: VGCFormat, knownMoves: string[] = []): Spread[] {
   const sp = gen.species.get(toID(species));
   const max = MAX_SP;
   const small = 2;
@@ -81,11 +82,13 @@ export interface BeliefInput {
   /** Items already revealed on other members of the same team (Item Clause). */
   teamItems: string[];
   megaAvailable: boolean;
+  /** Certain eliminations from earlier turns (see deduce.ts). */
+  deduction?: Deduction;
 }
 
 export function buildPrior(inp: BeliefInput): Belief {
-  const { gen, format, mon, usage, known } = inp;
-  const notes: string[] = [];
+  const { gen, format, mon, usage, known, deduction } = inp;
+  const notes: string[] = deduction ? deduction.notes.map(n => `Certain: ${n}`) : [];
   const base = mon.baseSpecies;
 
   const revealedItem = mon.item || mon.lostItem || known?.item || '';
@@ -96,18 +99,22 @@ export function buildPrior(inp: BeliefInput): Belief {
   if (revealedItem) items = [[revealedItem, 1]];
   else if (usage?.items.length) {
     const clause = new Set(inp.teamItems);
-    items = usage.items.filter(([i]) => !clause.has(i)).slice(0, 5);
+    items = usage.items.filter(([i]) => !clause.has(i) && !deduction?.noItem.has(i)).slice(0, 5);
     if (!items.length) items = [['', 1]];
   } else items = [['', 1]];
   items = renorm(items);
 
   // --- abilities -------------------------------------------------------------------------------
+  const ruledOut = (a: string) => !!deduction?.noAbility.has(a);
   let abilities: Dist = revealedAbility
     ? [[revealedAbility, 1]]
-    : renorm((usage?.abilities ?? []).slice(0, 2));
+    : deduction?.ability
+      ? [[deduction.ability, 1]]
+      : renorm((usage?.abilities ?? []).filter(([a]) => !ruledOut(a)).slice(0, 2));
   if (!abilities.length) {
     const sp = gen.species.get(toID(mon.species));
-    abilities = [[(sp?.abilities as { 0?: string } | undefined)?.[0] ?? '', 1]];
+    const legal = speciesAbilities(gen, mon.species).filter(a => !ruledOut(a));
+    abilities = [[legal[0] ?? (sp?.abilities as { 0?: string } | undefined)?.[0] ?? '', 1]];
   }
 
   // --- spreads ---------------------------------------------------------------------------------

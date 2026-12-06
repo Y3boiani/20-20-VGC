@@ -78,7 +78,7 @@ function Detail({ m, meta, onPick }: { m: MetaMon; meta: Meta; onPick: (n: strin
         <Sprite species={m.name} size={56} />
         <div className="min-w-0 flex-1">
           <h3 className="heading truncate text-2xl">{m.name}</h3>
-          <p className="text-sm text-muted">#{m.rank} · on {pct(m.usage)} of teams {m.delta !== null && <span className={m.delta > 0.005 ? 'text-good' : m.delta < -0.005 ? 'text-bad' : ''}>({points(m.delta)} since last month)</span>}</p>
+          <p className="text-sm text-muted">#{m.rank} · on {pct(m.usage)} of teams {m.delta !== null && <span className={m.delta > 0.005 ? 'text-good' : m.delta < -0.005 ? 'text-bad' : ''}>({points(m.delta)} {meta.period === 'day' ? `since ${monthLabel(meta.months[0])}` : 'since last month'})</span>}</p>
           <div className="mt-1"><TypeChips types={m.types} /></div>
         </div>
         <FavStar name={m.name} />
@@ -218,8 +218,14 @@ export default function MetaPage() {
         <div className="max-w-xs"><label className="label" htmlFor="fmt">Format</label><FormatSelect id="fmt" value={format} onChange={setFormat} /></div>
         {meta && (
           <p className="text-sm text-muted">
-            {meta.basedOn.fallback && <><strong className="text-ink">{meta.format.short} stats aren&apos;t published yet</strong>, so these are {meta.basedOn.short}&apos;s, the closest Pokémon pool. </>}
-            Smogon ladder stats (1500+), {last && monthLabel(last)}: {meta.battles.toLocaleString()} battles. Trends cover {meta.months.map(monthLabel).join(', ')}.
+            {meta.origin === 'replays' ? (
+              <>From our own sample of <strong className="text-ink">{meta.battles.toLocaleString()} public Showdown replays</strong>{meta.months.length > 0 && <> ({monthLabel(meta.months[0])} to {last && monthLabel(last)})</>}, so it&apos;s up to date before Smogon publishes. Sets are filled out from Smogon where replays don&apos;t show them (Stat Points). Rising and falling only count when the change is bigger than the noise for that sample size. Which moves suit which teams is also learned from tournament team lists via <a className="underline hover:text-ink" href="https://play.limitlesstcg.com" target="_blank" rel="noreferrer">Limitless</a>.{meta.updated && <> <span className="text-info">Updated {ago(meta.updated)}.</span></>}</>
+            ) : (
+              <>
+                {meta.basedOn.fallback && <><strong className="text-ink">{meta.format.short} stats aren&apos;t published yet</strong>, so these are {meta.basedOn.short}&apos;s, the closest Pokémon pool. </>}
+                Smogon ladder stats (1500+), {last && monthLabel(last)}: {meta.battles.toLocaleString()} battles. Trends cover {meta.months.map(monthLabel).join(', ')}.
+              </>
+            )}
           </p>
         )}
       </section>
@@ -229,7 +235,7 @@ export default function MetaPage() {
 
       {meta && current && (
         <>
-          <section className="grid gap-4 md:grid-cols-2" aria-label="Biggest movers">
+          <section className="band grid gap-4 md:grid-cols-2" aria-label="Biggest movers">
             <Movers title="Rising" names={meta.rising} meta={meta} onPick={pick} tone="good" />
             <Movers title="Falling" names={meta.falling} meta={meta} onPick={pick} tone="bad" />
           </section>
@@ -256,7 +262,7 @@ export default function MetaPage() {
                 {filtered && <button type="button" className="text-muted underline-offset-2 hover:text-ink hover:underline" onClick={() => { setType(''); setRole(''); setMega('all'); }}>Clear filters</button>}
                 {filtered && <span className="text-muted">{shown.length} of {meta.mons.length}</span>}
               </div>
-              <div className="card overflow-x-auto !p-0">
+              <div className="card relative overflow-x-auto !p-0">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-line text-left text-xs text-muted">
@@ -296,6 +302,26 @@ export default function MetaPage() {
             <div className="card"><SpeedTiers mons={meta.mons} onPick={pick} /></div>
           </section>
 
+          {meta.clusters.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="heading text-2xl">Team styles we found</h2>
+              <p className="max-w-prose text-sm text-muted">Groups of Pokémon that real teams bring together, found from the teams themselves and then named by what they do. A team counts when it has at least three of the group. Win rates are from these replays, so small groups are rough.</p>
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {meta.clusters.map(c => (
+                  <li key={c.name} className="card space-y-2 !p-3">
+                    <div className="flex flex-wrap gap-0.5">
+                      {c.members.slice(0, 6).map(n => <button key={n} type="button" onClick={() => pick(n)} aria-label={n} title={n}><Sprite species={n} size={40} /></button>)}
+                    </div>
+                    <p className="font-semibold leading-tight">{c.archetype}</p>
+                    <p className="text-sm text-muted">{c.members.slice(0, 6).join(', ')}{c.members.length > 6 ? ` and ${c.members.length - 6} more` : ''}</p>
+                    <p className="text-sm"><span className="tabular-nums">{pct(c.share, 0)}</span> of teams ({c.teams})
+                      {c.winRate !== null && <> · wins <span className="tabular-nums">{pct(c.winRate, 0)}</span></>}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section className="space-y-3">
             <h2 className="heading text-2xl">Common cores</h2>
             <p className="max-w-prose text-sm text-muted">Pairs that are most often on the same team.</p>
@@ -318,4 +344,13 @@ export default function MetaPage() {
       )}
     </div>
   );
+}
+
+/** "just now", "40 min ago", "3 h ago", "2 days ago". */
+function ago(ms: number): string {
+  const min = Math.round((Date.now() - ms) / 60_000);
+  if (min < 2) return 'just now';
+  if (min < 90) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  return h < 36 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
 }

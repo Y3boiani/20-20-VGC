@@ -10,8 +10,9 @@ export function spriteUrl(species: string) {
 export function Sprite({ species, size = 40 }: { species: string; size?: number }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={spriteUrl(species)} alt={species} width={size} height={size} className="inline-block"
-      style={{ imageRendering: 'pixelated' }}
+    // A fixed box with object-fit: inside a flex row an <img> would otherwise stretch to the row's height.
+    <img src={spriteUrl(species)} alt={species} width={size} height={size} className="inline-block shrink-0 self-center"
+      style={{ imageRendering: 'pixelated', width: size, height: size, objectFit: 'contain' }}
       onError={e => { const img = e.currentTarget; const base = baseSpriteId(species); if (!img.src.endsWith(`/${base}.png`)) img.src = `https://play.pokemonshowdown.com/sprites/gen5/${base}.png`; }} />
   );
 }

@@ -20,6 +20,8 @@ export interface RawReplay {
   players?: string[];
   log: string;
   rating?: number | null;
+  /** Unix seconds the replay was uploaded (present on replays fetched from Showdown). */
+  uploadtime?: number;
 }
 
 /** Status-based luck: `|cant|` reasons and their rough prior probability. */

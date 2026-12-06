@@ -31,6 +31,8 @@ export default function ReplayPage() {
   const [error, setError] = useState('');
   const [data, setData] = useState<ReplayPayload | null>(null);
   const [side, setSide] = useState<SideID>('p1');
+  // Grade as if team sheets were closed (?sheets=closed): the opponent's sheet is ignored.
+  const [closed, setClosed] = useState(false);
   const [commentary, setCommentary] = useState<Partial<Record<SideID, Commentary>>>({});
   const [cLoading, setCLoading] = useState(false);
   const [cError, setCError] = useState('');
@@ -48,15 +50,17 @@ export default function ReplayPage() {
     if (!r) return;
     const s = q.get('side');
     if (s === 'p1' || s === 'p2') setSide(s);
+    const c = q.get('sheets') === 'closed';
+    setClosed(c);
     setInput(r);
-    analyze(r);
+    analyze(r, c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function analyze(link = input) {
+  async function analyze(link = input, closedSheets = closed) {
     setLoading(true); setError(''); setData(null); setCommentary({}); setCError('');
     try {
-      const res = await fetch('/api/replay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input: link, teams }) });
+      const res = await fetch('/api/replay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input: link, teams, closedSheets }) });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
       setData(j);
@@ -82,8 +86,14 @@ export default function ReplayPage() {
   // Keep the address shareable: the replay, whose side, and (from the board) the turn.
   const replayId = data?.replay.id;
   useEffect(() => {
-    if (replayId) history.replaceState(null, '', `/replay?r=${encodeURIComponent(replayId)}${side === 'p2' ? '&side=p2' : ''}${window.location.hash}`);
-  }, [replayId, side]);
+    if (replayId) history.replaceState(null, '', `/replay?r=${encodeURIComponent(replayId)}${side === 'p2' ? '&side=p2' : ''}${closed ? '&sheets=closed' : ''}${window.location.hash}`);
+  }, [replayId, side, closed]);
+
+  function toggleSheets() {
+    const c = !closed;
+    setClosed(c);
+    analyze(data?.replay.id ?? input, c);
+  }
 
   const turns = useMemo(() => data?.analysis.turns.filter(t => t.perspective === side) ?? [], [data, side]);
   const story = useMemo(() => (data ? gameStory(data.analysis, side) : []), [data, side]);
@@ -127,6 +137,7 @@ export default function ReplayPage() {
               <ViewSwitch view={view} setView={setView} />
             </div>
             <PlayerSwitch a={data.analysis} side={side} setSide={setSide} />
+            <SheetsNote sheets={data.analysis.sheets} onToggle={toggleSheets} busy={loading} />
             <KeyTurns turns={key} />
             <div className="max-w-prose space-y-1">
               <h2 className="heading text-xl">The short version</h2>
@@ -208,6 +219,23 @@ function PlayerSwitch({ a, side, setSide }: { a: GameAnalysis; side: SideID; set
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Whether the opponent's team sheet was used, with a switch to grade as closed sheets. */
+function SheetsNote({ sheets, onToggle, busy }: { sheets: GameAnalysis['sheets']; onToggle: () => void; busy: boolean }) {
+  if (sheets === 'none') {
+    return <p className="text-sm text-muted">Closed team sheets: opponent sets are estimated from usage data and what they showed, plus anything that can be ruled out for certain.</p>;
+  }
+  const open = sheets === 'open';
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span className="chip !py-0.5">{open ? 'Open team sheets' : 'Graded as closed sheets'}</span>
+      <span className="text-muted">{open
+        ? "Both players could see each other's moves, items and abilities, so grading uses them."
+        : "The opponent's sheet is hidden: sets are estimated from usage and what they showed, as in a closed-sheet event."}</span>
+      <button className="btn-ghost !py-0.5 text-sm" onClick={onToggle} disabled={busy}>{open ? 'Grade as closed sheets' : 'Use the open sheets'}</button>
     </div>
   );
 }

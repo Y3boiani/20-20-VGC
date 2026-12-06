@@ -6,7 +6,7 @@ import { CURRENT_FORMAT, MAX_SP, MAX_SP_TOTAL } from '@/lib/formats';
 import { ItemPicker } from '@/components/ItemPicker';
 import { Tip } from '@/components/Tip';
 import { ItemIcon, ItemLabel } from '@/components/ItemIcon';
-import { exportTeam, importTeam, type StatKey, type TeamSet } from '@/lib/team/paste';
+import { exportTeam, importTeam, spreadText, type StatKey, type TeamSet } from '@/lib/team/paste';
 import { BUILDER_STORAGE } from '@/lib/storage';
 import { FormatSelect } from '@/components/FormatSelect';
 import { TeamReportView } from '@/components/TeamReportView';
@@ -54,8 +54,13 @@ export default function BuilderPage() {
   const reportRef = useRef<HTMLDivElement>(null);
 
   const [loaded, setLoaded] = useState(false);
+  // Read the share link once: the hash is cleared below, and React may run this effect twice.
+  const sharedRef = useRef<{ hash: string; stashed: boolean } | null>(null);
   useEffect(() => {
-    const saved = localStorage.getItem(BUILDER_STORAGE);
+    sharedRef.current ??= { hash: window.location.hash, stashed: false };
+    // A shared team link (#team=...) opens that team. Whatever was here and unsaved is kept in My teams.
+    const shared = teamFromFragment(sharedRef.current.hash);
+    const saved = shared ? null : localStorage.getItem(BUILDER_STORAGE);
     if (saved) {
       try {
         const j = JSON.parse(saved);
@@ -65,10 +70,8 @@ export default function BuilderPage() {
         setName(j.name ?? ''); setSavedId(j.savedId);
       } catch { /* ignore */ }
     }
-    // A shared team link (#team=...) opens that team. Whatever was here and unsaved is kept in My teams.
-    const shared = teamFromFragment(window.location.hash);
     if (shared) {
-      stashBuilderTeam(BUILDER_STORAGE);
+      if (!sharedRef.current.stashed) { stashBuilderTeam(BUILDER_STORAGE); sharedRef.current.stashed = true; }
       const f = new URLSearchParams(window.location.search).get('format');
       if (f) setFormat(f);
       setTeam(pad(shared)); setName(''); setSavedId(undefined);
@@ -275,7 +278,7 @@ function MemberCard({ set, types, onOpen, slot }: { set: TeamSet; types: string[
   const moves = set.moves.filter(Boolean);
   const total = spTotal(set);
   return (
-    <button onClick={onOpen} className="card flex h-full min-h-40 w-full gap-3 text-left transition-[border-color,transform] duration-150 hover:border-accent active:scale-[0.99]">
+    <button onClick={onOpen} className="card lift flex h-full min-h-40 w-full gap-3 text-left hover:border-accent active:scale-[0.99]">
       <span className="flex shrink-0 flex-col items-center gap-1">
         <span key={set.species} className="hop relative inline-block">
           <Sprite species={set.species} size={72} />
@@ -286,7 +289,8 @@ function MemberCard({ set, types, onOpen, slot }: { set: TeamSet; types: string[
       <span className="min-w-0 flex-1 space-y-1">
         <span className="block truncate font-semibold leading-tight">{set.species}</span>
         <span className="block truncate text-xs"><ItemLabel item={set.item} size={18} /></span>
-        <span className="block truncate text-xs text-muted">{set.ability || 'No ability'}{set.nature ? ` · ${set.nature}` : ''}</span>
+        <span className="block truncate text-xs text-muted">{set.ability || 'No ability'}</span>
+        <span className="block truncate text-[11px] tabular-nums text-muted" title="Nature and Stat Points">{spreadText(set) || 'No spread yet'}</span>
         <ul className="grid grid-cols-2 gap-x-2 text-xs">
           {[0, 1, 2, 3].map(i => <li key={i} className={`truncate ${moves[i] ? '' : 'text-muted'}`}>{moves[i] ? `· ${moves[i]}` : '· —'}</li>)}
         </ul>

@@ -5,7 +5,11 @@ import { Sprite } from './ui';
 
 export const pct = (p: number, digits = 1) => `${(p * 100).toFixed(digits)}%`;
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const monthLabel = (m: string) => `${MONTH[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+/** "Nov 2026" for a month ("2026-11"), "4 Dec" for a day ("2026-12-04"). */
+export const monthLabel = (m: string) => (m.length >= 10
+  ? `${Number(m.slice(8, 10))} ${MONTH[Number(m.slice(5, 7)) - 1]}`
+  : `${MONTH[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`);
+const unit = (months: string[]) => (months[0]?.length >= 10 ? 'day' : 'month');
 
 /** Tiny usage line for a table row; the row's own numbers carry the values. */
 export function Sparkline({ values, months, width = 72, height = 22 }: { values: Array<number | null>; months: string[]; width?: number; height?: number }) {
@@ -20,7 +24,7 @@ export function Sparkline({ values, months, width = 72, height = 22 }: { values:
   const last = pts[pts.length - 1];
   const title = pts.map(p => `${monthLabel(months[p.i])}: ${pct(p.v)}`).join(', ');
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Usage by month: ${title}`}>
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Usage by ${unit(months)}: ${title}`}>
       <title>{title}</title>
       <polyline points={pts.map(p => `${x(p.i)},${y(p.v)}`).join(' ')} fill="none" stroke="var(--color-info)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={x(last.i)} cy={y(last.v)} r={2.5} fill="var(--color-info)" stroke="var(--color-panel)" strokeWidth={1.5} />
@@ -34,7 +38,7 @@ export function TrendChart({ mon, months }: { mon: MetaMon; months: string[] }) 
   const W = 320, H = 140, L = 34, R = 10, T = 10, B = 22;
   const vals = mon.trend;
   const known = vals.filter((v): v is number => v !== null);
-  if (known.length < 2) return <p className="text-sm text-muted">Only one month of stats so far, so there is no trend yet.</p>;
+  if (known.length < 2) return <p className="text-sm text-muted">Only one {unit(months)} of data so far, so there is no trend yet.</p>;
   const top = Math.max(0.05, Math.ceil((Math.max(...known) * 100) / 5) * 5 / 100);
   const x = (i: number) => L + (i / Math.max(1, months.length - 1)) * (W - L - R);
   const y = (v: number) => T + (1 - v / top) * (H - T - B);
@@ -44,10 +48,10 @@ export function TrendChart({ mon, months }: { mon: MetaMon; months: string[] }) 
   return (
     <figure className="space-y-1">
       <div className="flex items-baseline justify-between text-sm">
-        <figcaption className="font-semibold">Usage by month</figcaption>
+        <figcaption className="font-semibold">Usage by {unit(months)}{unit(months) === 'day' ? ' (smoothed)' : ''}</figcaption>
         <span className="tabular-nums text-muted">{monthLabel(months[h])}: <strong className="text-ink">{vals[h] === null ? 'not ranked' : pct(vals[h]!)}</strong></span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${mon.name} usage by month: ${vals.map((v, i) => `${monthLabel(months[i])} ${v === null ? 'not ranked' : pct(v)}`).join(', ')}`}
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${mon.name} usage by ${unit(months)}: ${vals.map((v, i) => `${monthLabel(months[i])} ${v === null ? 'not ranked' : pct(v)}`).join(', ')}`}
         onMouseLeave={() => setHover(null)}>
         {ticks.map(t => (
           <g key={t}>

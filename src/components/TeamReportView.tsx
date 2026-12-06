@@ -29,7 +29,8 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
                 </li>
               ))}
             </ul>
-            {report.archetype.length > 0 && <p className="mt-3 text-sm text-muted">Style: {report.archetype.join(', ')}.</p>}
+            {report.mix?.length > 0 && <ArchetypeBar mix={report.mix} />}
+            {report.archetype.length > 0 && <p className="mt-2 text-sm text-muted">Tools: {report.archetype.join(', ')}.</p>}
           </section>
 
           {report.roles?.length > 0 && (
@@ -86,6 +87,7 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
         <CoachRead report={report} team={team} />
       </div>
 
+      {(report.combos?.length > 0 || report.pairs?.length > 0) && <Synergies report={report} />}
       {report.meta[0]?.hitBy && <MatchupGrid report={report} />}
       {report.speed?.length > 0 && <SpeedBenchmarks report={report} />}
 
@@ -93,7 +95,7 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
         <h3 className="heading text-lg">The details</h3>
         <details className="card">
           <summary className="cursor-pointer font-medium">Stats and speed at level 50</summary>
-          <div className="mt-3 overflow-x-auto">
+          <div className="relative mt-3 overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-xs text-muted"><tr><th className="text-left">Pokémon</th><th>HP</th><th>Atk</th><th>Def</th><th>SpA</th><th>SpD</th><th>Speed</th><th>Speed in Tailwind</th></tr></thead>
               <tbody>
@@ -111,7 +113,7 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
         <details className="card">
           <summary className="cursor-pointer font-medium">Type chart: which attacks hurt which Pokémon</summary>
           <p className="mt-2 text-sm text-muted">Red means that attack type does extra damage, green means reduced, dark means no effect.</p>
-          <div className="mt-2 overflow-x-auto">
+          <div className="relative mt-2 overflow-x-auto">
             <table className="w-full text-xs">
               <thead><tr><th className="text-left text-muted">Attack type</th>{report.members.map(m => <th key={m.species}><Sprite species={m.species} size={28} /></th>)}<th className="text-muted">Weak</th><th className="text-muted">Resist</th></tr></thead>
               <tbody>
@@ -130,7 +132,7 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
         <details className="card">
           <summary className="cursor-pointer font-medium">Against the {report.meta.length} most used Pokémon</summary>
           <p className="mt-2 text-sm text-muted">Each on its most common set. &ldquo;Your best hit&rdquo; is your strongest attack on it; the numbers are its strongest hit on each of your Pokémon, as % of their HP.</p>
-          <div className="mt-2 overflow-x-auto">
+          <div className="relative mt-2 overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="text-muted"><tr><th className="text-left">Pokémon</th><th className="text-left">Your best hit</th>{report.members.map(m => <th key={m.species}><Sprite species={m.species} size={28} /></th>)}<th className="text-left">Speed</th></tr></thead>
               <tbody>
@@ -156,6 +158,65 @@ export function TeamReportView({ report, team, onAdd }: { report: TeamReport; te
 const pctOf = (x: number) => `${Math.round(x * 100)}%`;
 
 /** Top 12 meta Pokémon against each member: how hard each side hits the other. */
+const MIX_TONE = ['bg-info', 'bg-info/60', 'bg-info/35', 'bg-info/20'];
+
+/** The archetype mix as one stacked bar with a legend. */
+function ArchetypeBar({ mix }: { mix: TeamReport['mix'] }) {
+  return (
+    <div className="mt-4 space-y-1.5">
+      <div className="flex items-baseline justify-between text-sm"><span className="font-medium">Archetype</span><span className="text-muted">{mix[0].label}{mix[0].share < 0.6 && mix[1] ? ` with ${mix[1].label}` : ''}</span></div>
+      <div className="flex h-2.5 overflow-hidden rounded-full bg-panel2" role="img" aria-label={mix.map(m => `${m.label} ${Math.round(m.share * 100)}%`).join(', ')}>
+        {mix.map((m, i) => <span key={m.id} className={`${MIX_TONE[i] ?? MIX_TONE[3]} h-full`} style={{ width: `${m.share * 100}%` }} />)}
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted">
+        {mix.map((m, i) => (
+          <li key={m.id} className="flex items-center gap-1.5" title={m.why}>
+            <span aria-hidden className={`h-2 w-2 rounded-full ${MIX_TONE[i] ?? MIX_TONE[3]}`} />
+            <span className="font-medium text-ink">{m.label}</span> {Math.round(m.share * 100)}%
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const STRENGTH_LABEL = { 3: 'Core plan', 2: 'Strong', 1: 'Bonus' } as const;
+
+/** "Why these work together": mechanic combos with a one-line why, then pairs players favour. */
+function Synergies({ report }: { report: TeamReport }) {
+  const [all, setAll] = useState(false);
+  const combos = all ? report.combos : report.combos.slice(0, 6);
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="heading text-lg">Why these work together</h3>
+        <p className="text-sm text-muted">Combos come from how the moves and abilities interact, not from what&apos;s popular.</p>
+      </div>
+      {report.combos.length > 0 ? (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {combos.map((c, i) => (
+            <li key={i} className="card space-y-2 !p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex -space-x-2">{c.members.slice(0, 4).map(m => <Sprite key={m} species={m} size={40} />)}</div>
+                <span className="text-[11px] font-medium text-info">{STRENGTH_LABEL[c.strength]}</span>
+              </div>
+              <div className="font-semibold leading-tight">{c.title}</div>
+              <p className="text-sm leading-snug text-muted">{c.why}</p>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-sm text-muted">No move or ability combos found yet. Redirection, weather, Trick Room or a spread move your partner is immune to would add some.</p>}
+      {report.combos.length > 6 && <button className="btn-ghost !py-1 text-sm" onClick={() => setAll(v => !v)}>{all ? 'Show fewer' : `Show all ${report.combos.length}`}</button>}
+      {report.pairs.length > 0 && (
+        <div className="text-sm">
+          <div className="font-medium">Often paired on the ladder</div>
+          <ul className="mt-1 space-y-0.5 text-muted">{report.pairs.slice(0, 4).map(p => <li key={p.a + p.b}>{p.text}</li>)}</ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function MatchupGrid({ report }: { report: TeamReport }) {
   const rows = report.meta.slice(0, 12);
   const tone = (dealt: { pct: number; ko: number }, taken: { maxPct: number; ko: number }) => {
@@ -170,7 +231,7 @@ function MatchupGrid({ report }: { report: TeamReport }) {
         Each cell is one of your Pokémon against one meta Pokémon on its most common set: <strong className="text-ink">your best hit</strong> on it, then <span>its best hit on you</span>, as % of HP.
         Green: you hit it hard and it doesn&apos;t. Red: the reverse. Yellow: you trade hits.
       </p>
-      <div className="card overflow-x-auto !p-2">
+      <div className="card relative overflow-x-auto !p-2">
         <table className="w-full min-w-[36rem] text-xs">
           <thead><tr><th className="text-left text-muted">vs</th>{report.members.map(m => <th key={m.species} className="font-normal"><Sprite species={m.species} size={32} /><span className="sr-only">{m.species}</span></th>)}</tr></thead>
           <tbody>

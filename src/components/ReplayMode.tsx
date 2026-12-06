@@ -289,7 +289,7 @@ function Timeline({ turns, idx, go }: { turns: TurnAnalysis[]; idx: number; go: 
   return (
     <nav aria-label="Turns" className="flex items-center gap-2">
       <button className="btn-ghost !px-2" disabled={idx === 0} onClick={() => go(idx - 1)} aria-label="Previous turn">◀</button>
-      <div className="flex flex-1 gap-0.5 overflow-x-auto">
+      <div className="relative flex flex-1 gap-0.5 overflow-x-auto">
         {turns.map((t, i) => (
           <button key={t.turn} onClick={() => go(i)} title={`Turn ${t.turn}: ${GRADE_LABEL[t.grade]}`} aria-current={i === idx ? 'step' : undefined}
             className={`h-8 min-w-7 flex-1 rounded-[2px] text-xs font-semibold ${GRADE_FILL[t.grade]} ${i === idx ? 'outline outline-2 outline-offset-1 outline-ink' : 'opacity-70 hover:opacity-100'}`}>

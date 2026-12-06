@@ -26,6 +26,8 @@ import { buildPrior, megaFormeFor, summarizeBelief, updateWithDamage, updateWith
 import type { Actor, EvalCtx, Option } from './evaluate';
 import { dmgHist, histMean, makeActor, pBefore, priorityFor, resolve } from './evaluate';
 import { solveQRE } from './equilibrium';
+import { deduce } from './deduce';
+import { plainAction } from '../plain';
 import type { EngineParams } from './params';
 import { FITTED_ON, params } from './params';
 import type { ValueScale } from './valueModel';
@@ -173,6 +175,8 @@ export interface GameAnalysis {
   summary: Record<SideID, PlayerSummary>;
   turningPoints: Array<{ turn: number; side: SideID; kind: 'decision' | 'luck' | 'read'; swing: number; text: string }>;
   method: string[];
+  /** 'open': opponents' sheets were used; 'hidden': the replay had them but grading ignored them; 'none': no sheets. */
+  sheets: 'open' | 'hidden' | 'none';
 }
 
 const other = (s: SideID): SideID => (s === 'p1' ? 'p2' : 'p1');
@@ -198,6 +202,8 @@ export interface AnalyzeOptions {
   collect?: CalibrationSink;
   /** Full team pastes (with spreads) supplied by the user, keyed by side. */
   teams?: Partial<Record<SideID, FullSet[]>>;
+  /** Grade as if team sheets were closed: ignore the opponent's sheet (your own is still known). */
+  closedSheets?: boolean;
 }
 
 export function analyzeBattle(parsed: ParsedBattle, format: VGCFormat, usage: UsageData | null, opts: AnalyzeOptions = {}): GameAnalysis {
@@ -209,9 +215,12 @@ export function analyzeBattle(parsed: ParsedBattle, format: VGCFormat, usage: Us
     p2: buildOwnBeliefs(gen, format, parsed, usage, 'p2', opts.teams?.p2),
   };
 
+  // Own beliefs above keep the player's own sheet; only the opponent's sheet is hidden.
+  const hasSheets = Object.values(parsed.teamSheets).some(s => s?.length);
+  const graded = opts.closedSheets ? { ...parsed, teamSheets: {} } : parsed;
   parsed.turns.forEach((t, idx) => {
     for (const me of perspectives) {
-      const a = analyzeTurn(gen, format, parsed, usage, idx, me, ownBeliefs[me], opts.collect);
+      const a = analyzeTurn(gen, format, graded, usage, idx, me, ownBeliefs[me], opts.collect);
       if (a) turns.push(a);
     }
   });
@@ -228,10 +237,10 @@ export function analyzeBattle(parsed: ParsedBattle, format: VGCFormat, usage: Us
     const name = parsed.players[t.perspective];
     if (t.regret !== null && t.regret > 0.2) {
       turningPoints.push({ turn: t.turn, side: t.perspective, kind: 'decision', swing: -t.regret,
-        text: `${name} went for ${t.chosen}, but ${t.best} was ${t.regret > 0.4 ? 'much' : 'clearly'} better with what they knew.` });
+        text: `${name} went for ${plainAction(t.chosen)}, but ${plainAction(t.best)} was ${t.regret > 0.4 ? 'much' : 'clearly'} better with what they knew.` });
     }
     if (t.readSwing !== null && t.readSwing < -0.35) {
-      const did = t.foes.map(f => f.actual).filter(Boolean).join(' + ');
+      const did = plainAction(t.foes.filter(f => f.actual).map(f => `${f.species}: ${f.actual}`).join(' + '));
       turningPoints.push({ turn: t.turn, side: t.perspective, kind: 'read', swing: t.readSwing,
         text: `${name}'s opponent made a strong call that was hard to see coming${did ? `: ${did}` : ''}.` });
     }
@@ -255,6 +264,7 @@ export function analyzeBattle(parsed: ParsedBattle, format: VGCFormat, usage: Us
     turns,
     summary,
     turningPoints: turningPoints.slice(0, 8),
+    sheets: !hasSheets ? 'none' : opts.closedSheets ? 'hidden' : 'open',
     method: [
       'Each decision is judged only on what the player could see before choosing: their own sets, team preview/open sheets, and what the opponent had revealed on earlier turns.',
       `Unknown opposing items, abilities, spreads and moves come from ${usage?.source ?? 'generic spreads (no usage data available)'}, updated by earlier damage rolls and move order.`,
@@ -343,6 +353,7 @@ function foeBeliefs(
       known: sheet, knownSource: sheet ? 'sheet' : undefined,
       teamItems: teamItems.filter(i => i !== (mon.item || mon.lostItem)),
       megaAvailable: megaAvailable && !mon.mega,
+      deduction: sheet ? undefined : deduce(gen, mon, past),
     });
     updateWithDamage(gen, b, pastObs, knownSets);
     updateWithOrder(gen, b, past, knownSets, foe, {
@@ -394,6 +405,11 @@ function targetLabel(ctx: EvalCtx, side: SideID, t: Target | undefined): string 
   if (t.kind === 'foe') return ` → ${speciesOf(ctx, ctx.view.sides[other(side)].active[t.slot])}`;
   if (t.kind === 'ally') return ` → ally ${speciesOf(ctx, ctx.view.sides[side].active[t.slot])}`;
   return '';
+}
+
+/** "Incineroar: Switch → Rillaboom". Joint plays name who does what, so "Protect + switch" is never ambiguous. */
+function tagged(ctx: EvalCtx, o: Pick<Option, 'actorKey' | 'label'> | null | undefined): string {
+  return o ? `${speciesOf(ctx, o.actorKey)}: ${o.label}` : '';
 }
 
 function optionLabel(ctx: EvalCtx, o: Omit<Option, 'label' | 'p'>): string {
@@ -661,7 +677,7 @@ function analyzeTurn(
   const q = cols.map((c, k) => params.popWeight * c.pop + (1 - params.popWeight) * eq.col[k]);
   const evTable: number[][] = A.map(() => B.map(() => -Infinity));
   rows.forEach((r, k) => { evTable[r.i][r.j] = M[k].reduce((acc, v, c) => acc + v * q[c], 0); });
-  const rowLabel = (k: number) => [A[rows[k].i]?.label, B[rows[k].j]?.label].filter(Boolean).join(' + ');
+  const rowLabel = (k: number) => [A[rows[k].i], B[rows[k].j]].filter(Boolean).map(o => tagged(ctx, o)).join(' + ');
 
   // Safest play: the best worst case over everything the opponent plausibly does.
   const plausible = q.map(x => x >= 0.02);
@@ -862,8 +878,8 @@ function analyzeTurn(
     turn: t.turn,
     perspective: me,
     chosen: chosenKnown && !partnerAssumed
-      ? [A[chosenIdx.i]?.label, B[chosenIdx.j]?.label].filter(Boolean).join(' + ')
-      : [0, 1].map(slot => chosen[slot]?.label ?? (mySlots[slot].length ? describeHidden(myActions.filter(a => a.slot === slot)) : '')).filter(Boolean).join(' + '),
+      ? [A[chosenIdx.i], B[chosenIdx.j]].filter(Boolean).map(o => tagged(ctx, o)).join(' + ')
+      : [0, 1].map(slot => (chosen[slot] ? tagged(ctx, chosen[slot]) : (mySlots[slot].length ? describeHidden(ctx, myActions.filter(a => a.slot === slot)) : ''))).filter(Boolean).join(' + '),
     chosenEV: chosenEV !== null ? r3(chosenEV) : null,
     best: best.label,
     bestEV: r3(best.ev),
@@ -892,8 +908,13 @@ function analyzeTurn(
   };
 }
 
-function describeHidden(actions: ChosenAction[]) {
-  return actions.map(a => a.kind === 'move' ? `${a.move}${a.prevented ? ` (${a.prevented})` : ''}` : a.kind === 'switch' ? `Switch` : `Hidden (${a.prevented ?? 'unknown'})`).join(' + ');
+function describeHidden(ctx: EvalCtx, actions: ChosenAction[]) {
+  return actions.map(a => {
+    const what = a.kind === 'move' ? `${a.move}${a.prevented ? ` (${a.prevented})` : ''}`
+      : a.kind === 'switch' ? `Switch → ${speciesOf(ctx, a.switchTo ?? null) || 'a teammate'}`
+      : `Hidden (${a.prevented ?? 'unknown'})`;
+    return `${speciesOf(ctx, a.monKey)}: ${what}`;
+  }).join(' + ');
 }
 
 /** Measured result of the turn: HP and KOs, from the state before and after it. */

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { genFor } from '../dex';
 import type { UsageData, UsageMon } from '../usage';
-import { fillSets, suggest, summarize } from './draft';
+import { suggest, summarize } from './draft';
+import { chooseSets as fillSets } from './sets';
 import { rolesOf } from './roles';
 
 const gen = genFor();
@@ -51,6 +52,14 @@ describe('draft', () => {
     const { team, notes } = fillSets(gen, usage, ['Incineroar', 'Rillaboom', 'Charizard-Mega-Y']);
     expect(team.map(s => s.item)).toEqual(['Sitrus Berry', 'Miracle Seed', 'Charizardite Y']);
     expect(team[2].species).toBe('Charizard');
-    expect(notes[0]).toMatch(/Sitrus Berry was already taken/);
+    expect(notes[0]).toMatch(/Sitrus Berry went to another Pokémon/);
+  });
+
+  it('always gives a spread, even without spread or usage data', () => {
+    const { team } = fillSets(gen, usage, ['Incineroar', 'Kommo-o']);
+    for (const s of team) {
+      expect(s.nature).toBeTruthy();
+      expect(Object.values(s.evs).reduce((a, v) => a + (v ?? 0), 0)).toBeGreaterThan(0);
+    }
   });
 });

@@ -1,0 +1,4 @@
+{
+  "_help": "Your corrections to what a move, item or ability needs. These win over every other source. kind: move | item | ability; relation: needs | benefits | clashes; tags: any of the NEEDS in needs.ts (empty tags = remove that rule); strength: strong (can drop it) | soft (only re-ranks it).",
+  "rules": []
+}

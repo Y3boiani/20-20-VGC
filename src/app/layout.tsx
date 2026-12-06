@@ -18,7 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="min-h-screen antialiased">
-        <header className="border-b-2 border-ink bg-panel">
+        <header className="masthead border-b-2 border-ink">
           <NavLinks />
         </header>
         <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>

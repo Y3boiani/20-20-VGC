@@ -11,19 +11,21 @@ import { FAVOURITES, openInBuilder as putInBuilder, useSaved } from '@/lib/saved
 import { FormatSelect } from '@/components/FormatSelect';
 import { IdeaCard } from '@/components/IdeaCard';
 import { Tip } from '@/components/Tip';
-import { AiSetupNote, Spinner, Sprite, TypeChip, TypeChips } from '@/components/ui';
+import { Spinner, Sprite, TypeChip, TypeChips } from '@/components/ui';
 
 interface UsageEntry { name: string; usage: number; types: string[] }
 
 const REASON_STYLE: Record<Reason['kind'], string> = {
   partner: 'border-info/50 text-info',
+  synergy: 'border-info bg-info/10 text-info',
+  clash: 'border-warn/60 text-warn',
   cover: 'border-good/50 text-good',
   role: 'border-accent/50 text-accent',
   threat: 'border-ink/40 text-ink',
   usage: 'border-line text-muted',
   mega: 'border-warn/60 text-warn',
 };
-const REASON_ICON: Record<Reason['kind'], string> = { partner: '♥', cover: '🛡', role: '✚', threat: '⚔', usage: '★', mega: '!' };
+const REASON_ICON: Record<Reason['kind'], string> = { synergy: '✦', clash: '!', partner: '♥', cover: '🛡', role: '✚', threat: '⚔', usage: '★', mega: '!' };
 
 export default function BuildPage() {
   const router = useRouter();
@@ -42,9 +44,12 @@ export default function BuildPage() {
   const [idea, setIdea] = useState<TeamIdea | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
+  const [aiNote, setAiNote] = useState('');
   const ai = useAiStatus();
   const [favs] = useSaved<string[]>(FAVOURITES, []);
   const ideaRef = useRef<HTMLDivElement>(null);
+  const seenIdeas = useRef(new Set<string>());
+  const pool = useRef<{ key: string; ideas: TeamIdea[]; note: string }>({ key: '', ideas: [], note: '' });
 
   // Links from the Meta page and the builder arrive as ?format=...&core=A,B.
   useEffect(() => {
@@ -74,7 +79,7 @@ export default function BuildPage() {
 
   const full = picks.length >= 6;
   const base = (n: string) => n.replace(/-Mega(-[XYZ])?$/, '');
-  function change(next: string[]) { setHistory(h => [...h.slice(-20), picks]); setPicks(next); setPreview(null); setIdea(null); }
+  function change(next: string[]) { setHistory(h => [...h.slice(-20), picks]); setPicks(next); setPreview(null); setIdea(null); seenIdeas.current.clear(); }
   function add(name: string) {
     if (full || picks.some(p => base(p) === base(name))) return;
     change([...picks, name]);
@@ -93,14 +98,29 @@ export default function BuildPage() {
     } finally { setOpening(false); }
   }
 
+  const ideaKey = (x: TeamIdea) => x.team.map(t => t.species).sort().join();
+  function show(x: TeamIdea, note: string) {
+    seenIdeas.current.add(ideaKey(x));
+    setIdea(x); setAiNote(note);
+    setTimeout(() => ideaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }
+
   async function finishWithAi() {
-    setAiBusy(true); setAiError(''); setIdea(null);
+    // "Try another" walks through the builder's other teams (it returns up to three) before asking again.
+    const key = `${format}|${picks.join(',')}|${brief.trim()}`;
+    const next = pool.current.key === key ? pool.current.ideas.find(x => !seenIdeas.current.has(ideaKey(x))) : undefined;
+    if (next) return show(next, pool.current.note);
+    // Seen them all: the builder is deterministic, so cycle rather than ask again.
+    if (pool.current.key === key && pool.current.ideas.length) { seenIdeas.current.clear(); return show(pool.current.ideas[0], pool.current.note); }
+    setAiBusy(true); setAiError(''); setAiNote(''); setIdea(null);
     try {
-      const res = await fetch('/api/ideas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format, brief, core: picks, count: 1 }) });
+      const res = await fetch('/api/ideas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format, brief, core: picks, count: 3 }) });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
-      setIdea(j.ideas?.[0] ?? null);
-      setTimeout(() => ideaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+      pool.current = { key, ideas: j.ideas ?? [], note: j.aiNote ?? '' };
+      const first = pool.current.ideas.find(x => !seenIdeas.current.has(ideaKey(x))) ?? pool.current.ideas[0];
+      if (first) show(first, pool.current.note);
+      else setAiError('No team could be built from these picks.');
     } catch (e) { setAiError(e instanceof Error ? e.message : String(e)); }
     finally { setAiBusy(false); }
   }
@@ -182,20 +202,21 @@ export default function BuildPage() {
         </section>
       )}
 
-      {!full && <section className="card max-w-3xl space-y-3" aria-labelledby="ai">
+      {!full && <section className="band-accent"><div className="card max-w-3xl space-y-3" role="region" aria-labelledby="ai">
         <h2 id="ai" className="heading text-xl">Finish it for me</h2>
         <p className="text-sm text-muted">
-          AI fills the remaining slots around {picks.length ? picks.join(', ') : 'the current meta'} and writes a game plan. Every pick is checked for legality and the sets use real usage spreads.
+          The app fills the remaining slots around {picks.length ? picks.join(', ') : 'the current meta'}, weighing partners, combos, weak spots and threats, and tunes the spreads to the team&apos;s style.
+          {ai?.configured ? ' AI then explains the game plan and leads.' : ' Add a free Gemini key and AI will also write the game plan.'}
         </p>
-        {ai && !ai.configured && <AiSetupNote help={ai.help ?? ''} />}
         <div className="flex flex-wrap items-center gap-2">
           <input className="input max-w-md flex-1" value={brief} onChange={e => setBrief(e.target.value)} maxLength={600} aria-label="What are you after? (optional)"
-            placeholder="Optional: e.g. Trick Room, easy to pilot" onKeyDown={e => { if (e.key === 'Enter' && ai?.configured && !aiBusy) finishWithAi(); }} />
-          <button className="btn" disabled={aiBusy || !ai?.configured} onClick={finishWithAi}>{idea ? 'Try another' : 'Finish it for me'}</button>
+            placeholder="Optional style: Trick Room, rain, Tailwind…" onKeyDown={e => { if (e.key === 'Enter' && !aiBusy) finishWithAi(); }} />
+          <button className="btn" disabled={aiBusy} onClick={finishWithAi}>{idea ? 'Try another' : 'Finish it for me'}</button>
         </div>
-        {aiBusy && <Spinner label="Drafting the rest of the team. This takes about 30 seconds." />}
+        {aiBusy && <Spinner label={ai?.configured ? 'Building the team, then writing the game plan. This takes up to 30 seconds.' : 'Building the team.'} />}
         {aiError && <p className="text-sm text-bad">{aiError}</p>}
-      </section>}
+        {aiNote && <p className="text-sm text-warn">! {aiNote}</p>}
+      </div></section>}
       <div ref={ideaRef} className="scroll-mt-4">{idea && <IdeaCard idea={idea} format={format} />}</div>
     </div>
   );
@@ -279,7 +300,7 @@ function TeamStrip({ picks, summary, preview, onRemove }: { picks: string[]; sum
 
 function SuggestionCard({ s, onAdd, onPreview }: { s: Suggestion; onAdd: () => void; onPreview: (on: boolean) => void }) {
   return (
-    <li className="card flex gap-3 !p-3 transition-[border-color,box-shadow] duration-150 hover:border-accent motion-safe:animate-[pop_160ms_ease-out]"
+    <li className="card lift flex gap-3 !p-3 hover:border-accent motion-safe:animate-[pop_160ms_ease-out]"
       onMouseEnter={() => onPreview(true)} onMouseLeave={() => onPreview(false)} onFocus={() => onPreview(true)} onBlur={() => onPreview(false)}>
       <Sprite species={s.name} size={64} />
       <div className="min-w-0 flex-1 space-y-1.5">
@@ -292,11 +313,12 @@ function SuggestionCard({ s, onAdd, onPreview }: { s: Suggestion; onAdd: () => v
         </div>
         <ul className="flex flex-wrap gap-1">
           {s.reasons.map(r => (
-            <li key={r.text} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${REASON_STYLE[r.kind]}`}>
+            <li key={r.text} title={r.why} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${REASON_STYLE[r.kind]}`}>
               <span aria-hidden>{REASON_ICON[r.kind]}</span>{r.text}
             </li>
           ))}
         </ul>
+        {s.reasons.find(r => r.why) && <p className="text-xs leading-snug text-muted">{s.reasons.find(r => r.why)!.why}</p>}
       </div>
     </li>
   );
