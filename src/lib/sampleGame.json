@@ -1,0 +1,365 @@
+{
+ "replay": "gen9championsvgc2026regmdbo3-2723630096",
+ "side": "p2",
+ "format": "Reg M-D",
+ "best": 11,
+ "graded": 13,
+ "luckBalance": -3.487,
+ "won": false,
+ "turns": [
+  {
+   "turn": 1,
+   "grade": "Best",
+   "chosen": "Sneasler: Fake Out → Dondozo + Dondozo: Order Up → Dondozo",
+   "readSwing": 0,
+   "luckSwing": -0.039,
+   "you": "Sneasler: Fake Out into Dondozo · Dondozo: Order Up into Dondozo",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Sneasler",
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "didn't get to move (flinch)"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "no real effect",
+   "luck": "Dondozo flinched.",
+   "luckEffect": "no real effect"
+  },
+  {
+   "turn": 2,
+   "grade": "Blunder",
+   "chosen": "Sneasler: Switch → Tatsugiri + Dondozo: Order Up → Dondozo",
+   "readSwing": -0.998,
+   "luckSwing": 1.602,
+   "you": "Sneasler switches to Tatsugiri · Dondozo: Order Up into Dondozo",
+   "better": "Sneasler: Protect · Dondozo: Order Up into Dondozo",
+   "why": "You take a lot less damage.",
+   "mine": [
+    "Sneasler",
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "Order Up into Sneasler"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "hurt you a lot",
+   "luck": null,
+   "luckEffect": "helped you a lot"
+  },
+  {
+   "turn": 3,
+   "grade": "Best",
+   "chosen": "Dondozo: Order Up → Dondozo",
+   "readSwing": -0.011,
+   "luckSwing": -0.01,
+   "you": "Dondozo: Order Up into Dondozo",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "Order Up into Dondozo"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "no real effect",
+   "luck": null,
+   "luckEffect": "no real effect"
+  },
+  {
+   "turn": 4,
+   "grade": "Best",
+   "chosen": "Dondozo: Order Up → Dondozo",
+   "readSwing": -0.011,
+   "luckSwing": 0,
+   "you": "Dondozo: Order Up into Dondozo",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "Order Up into Dondozo"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "no real effect",
+   "luck": null,
+   "luckEffect": "no real effect"
+  },
+  {
+   "turn": 5,
+   "grade": "Best",
+   "chosen": "Dondozo: Earthquake (spread)",
+   "readSwing": -0.013,
+   "luckSwing": 0.023,
+   "you": "Dondozo: Earthquake (hits both)",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "Order Up into Dondozo"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "no real effect",
+   "luck": null,
+   "luckEffect": "no real effect"
+  },
+  {
+   "turn": 6,
+   "grade": "Best",
+   "chosen": "Dondozo: Earthquake (spread)",
+   "readSwing": 0,
+   "luckSwing": 0.02,
+   "you": "Dondozo: Earthquake (hits both)",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "Earthquake (hits both)"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "no real effect",
+   "luck": null,
+   "luckEffect": "no real effect"
+  },
+  {
+   "turn": 7,
+   "grade": "Best",
+   "chosen": "Dondozo: Earthquake (spread)",
+   "readSwing": 0,
+   "luckSwing": 0,
+   "you": "Dondozo: Earthquake (hits both)",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "Earthquake (hits both)"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "no real effect",
+   "luck": null,
+   "luckEffect": "no real effect"
+  },
+  {
+   "turn": 8,
+   "grade": "Best",
+   "chosen": "Dondozo: Earthquake (spread)",
+   "readSwing": 0,
+   "luckSwing": 0.01,
+   "you": "Dondozo: Earthquake (hits both)",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "Earthquake (hits both)"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "no real effect",
+   "luck": null,
+   "luckEffect": "no real effect"
+  },
+  {
+   "turn": 9,
+   "grade": "Good",
+   "chosen": "Dondozo: Earthquake (spread)",
+   "readSwing": 0.157,
+   "luckSwing": -0.29,
+   "you": "Dondozo: Earthquake (hits both)",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "Earthquake (hits both)"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "helped you a little",
+   "luck": null,
+   "luckEffect": "hurt you a fair bit"
+  },
+  {
+   "turn": 10,
+   "grade": "Best",
+   "chosen": "Dondozo: Earthquake (spread)",
+   "readSwing": 0.471,
+   "luckSwing": -0.001,
+   "you": "Dondozo: Earthquake (hits both)",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Dondozo",
+     "did": "Wave Crash into Dondozo"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "didn't get to move (no visible action)"
+    }
+   ],
+   "hidden": false,
+   "read": "helped you a lot",
+   "luck": null,
+   "luckEffect": "no real effect"
+  },
+  {
+   "turn": 11,
+   "grade": "Best",
+   "chosen": "Dondozo: Hidden (fainted before moving)",
+   "readSwing": 0.287,
+   "luckSwing": -2.902,
+   "you": "Dondozo couldn't move (fainted before moving)",
+   "better": null,
+   "why": "It does solid damage while keeping your Pokémon safe.",
+   "mine": [
+    "Dondozo"
+   ],
+   "foes": [
+    {
+     "species": "Indeedee",
+     "did": "Expanding Force into Dondozo"
+    },
+    {
+     "species": "Tatsugiri",
+     "did": "Draco Meteor into Dondozo"
+    }
+   ],
+   "hidden": true,
+   "read": "helped you a fair bit",
+   "luck": null,
+   "luckEffect": "hurt you a lot"
+  },
+  {
+   "turn": 12,
+   "grade": "Best",
+   "chosen": "Heatran: Heat Wave (spread) + Sneasler: Hidden (fainted before moving)",
+   "readSwing": 0.881,
+   "luckSwing": -1.499,
+   "you": "Heatran: Heat Wave (hits both) · Sneasler couldn't move (fainted before moving)",
+   "better": null,
+   "why": "It does solid damage while keeping your Pokémon safe.",
+   "mine": [
+    "Heatran",
+    "Sneasler"
+   ],
+   "foes": [
+    {
+     "species": "Indeedee",
+     "did": "Expanding Force into Sneasler"
+    },
+    {
+     "species": "Tatsugiri-Curly-Mega",
+     "did": "switch to Sneasler"
+    }
+   ],
+   "hidden": false,
+   "read": "helped you a lot",
+   "luck": null,
+   "luckEffect": "hurt you a lot"
+  },
+  {
+   "turn": 13,
+   "grade": "Best",
+   "chosen": "Heatran: Hidden (fainted before moving)",
+   "readSwing": 0.009,
+   "luckSwing": -0.401,
+   "you": "Heatran couldn't move (fainted before moving)",
+   "better": null,
+   "why": "It keeps your Pokémon safe from what they were likely to do.",
+   "mine": [
+    "Heatran"
+   ],
+   "foes": [
+    {
+     "species": "Indeedee",
+     "did": "Expanding Force into Heatran"
+    },
+    {
+     "species": "Sneasler",
+     "did": "Close Combat into Heatran"
+    }
+   ],
+   "hidden": true,
+   "read": "no real effect",
+   "luck": null,
+   "luckEffect": "hurt you a fair bit"
+  }
+ ]
+}

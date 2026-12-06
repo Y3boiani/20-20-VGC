@@ -22,7 +22,11 @@ function Swing({ v, tone }: { v: number | null; tone: string }) {
  * The whole game from one player's seat: decision grade per turn, then how much the
  * opponent's actual choice and the dice moved things. Click a turn to jump to it.
  */
-export function GameStrip({ turns }: { turns: TurnAnalysis[] }) {
+export function GameStrip({ turns, selected, onPick, caption = true }: {
+  turns: Pick<TurnAnalysis, 'turn' | 'grade' | 'chosen' | 'readSwing' | 'luckSwing'>[];
+  /** With onPick, turns are buttons that pick a turn on the same page instead of links. */
+  selected?: number; onPick?: (turn: number) => void; caption?: boolean;
+}) {
   if (!turns.length) return null;
   const lanes = 'grid grid-cols-[7.5rem_1fr] items-center gap-x-3';
   return (
@@ -31,12 +35,15 @@ export function GameStrip({ turns }: { turns: TurnAnalysis[] }) {
         <div className={lanes}>
           <span className="text-sm font-semibold">Your call</span>
           <div className="flex gap-0.5">
-            {turns.map(t => (
-              <a key={t.turn} href={`#turn-${t.turn}`} title={`Turn ${t.turn}: ${GRADE_LABEL[t.grade]}. ${plainAction(t.chosen)}`}
-                className={`h-9 flex-1 rounded-[2px] ${GRADE_FILL[t.grade]} hover:outline-2 hover:outline-ink`}>
-                <span className="sr-only">Turn {t.turn}, {GRADE_LABEL[t.grade]}</span>
-              </a>
-            ))}
+            {turns.map(t => {
+              const cls = `h-9 flex-1 rounded-[2px] ${GRADE_FILL[t.grade]} hover:outline-2 hover:outline-ink`;
+              const title = `Turn ${t.turn}: ${GRADE_LABEL[t.grade]}. ${plainAction(t.chosen)}`;
+              const label = <span className="sr-only">Turn {t.turn}, {GRADE_LABEL[t.grade]}</span>;
+              return onPick
+                ? <button key={t.turn} type="button" title={title} aria-pressed={selected === t.turn} onClick={() => onPick(t.turn)}
+                    className={`${cls} ${selected === t.turn ? 'outline-2 outline-offset-2 outline-ink' : ''}`}>{label}</button>
+                : <a key={t.turn} href={`#turn-${t.turn}`} title={title} className={cls}>{label}</a>;
+            })}
           </div>
         </div>
         <div className={lanes}>
@@ -49,12 +56,14 @@ export function GameStrip({ turns }: { turns: TurnAnalysis[] }) {
         </div>
         <div className={lanes}>
           <span className="text-xs text-muted">Turn</span>
-          <div className="flex gap-0.5">{turns.map(t => <span key={t.turn} className="flex-1 text-center text-xs text-muted">{t.turn}</span>)}</div>
+          <div className="flex gap-0.5">{turns.map(t => <span key={t.turn} className={`flex-1 text-center text-xs ${selected === t.turn ? 'font-bold text-ink' : 'text-muted'}`}>{t.turn}</span>)}</div>
         </div>
       </div>
-      <figcaption className="mt-3 text-sm text-muted">
-        Green is a good call, red a mistake. Bars above the line helped you, below hurt you. Tap a turn to jump to it.
-      </figcaption>
+      {caption && (
+        <figcaption className="mt-3 text-sm text-muted">
+          Green is a good call, red a mistake. Bars above the line helped you, below hurt you. Tap a turn to {onPick ? 'see it' : 'jump to it'}.
+        </figcaption>
+      )}
     </figure>
   );
 }
