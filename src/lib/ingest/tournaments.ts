@@ -42,13 +42,14 @@ const startOf = (f: VGCFormat) => `${f.since}-01`;
 /** Which of our regulations an event was played in, or null when it can't be told. */
 export function regulationOf(t: LimitlessTournament): VGCFormat | null {
   const day = t.date.slice(0, 10);
-  const named = /\b(?:reg(?:ulation)?(?:\s*set)?\s*)?m-?([a-d])\b/i.exec(t.name);
+  // "Reg M-E", "Regulation MD", "M-E": a "reg" word or the hyphen, so a plain "me" isn't read as M-E.
+  const named = /\b(?:reg(?:ulation)?(?:\s*set)?\s*m-?|m-)([a-z])\b/i.exec(t.name);
   const byShort = (letter: string) => FORMATS.find(f => f.short.toLowerCase() === `reg m-${letter.toLowerCase()}`) ?? null;
   if (named) {
     const f = byShort(named[1]);
     return f && day >= startOf(f) ? f : null;
   }
-  const code = /^M-([A-D])$/i.exec(t.format ?? '');
+  const code = /^M-([A-Z])$/i.exec(t.format ?? '');
   if (!code) return null;
   const f = byShort(code[1]);
   if (!f || day < startOf(f)) return null;

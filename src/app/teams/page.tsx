@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FORMATS } from '@/lib/formats';
+import { BUILTIN_FORMATS } from '@/lib/formats';
 import { BUILDER_STORAGE } from '@/lib/storage';
 import {
   FAVOURITES, RECENT_REPLAYS, SAVED_TEAMS, ago, openInBuilder, toggleFavourite, useSaved, type RecentReplay, type SavedTeam,
@@ -13,7 +13,8 @@ import { Sprite } from '@/components/ui';
 import { ItemIcon } from '@/components/ItemIcon';
 import { RecentList } from '@/components/RecentList';
 
-const formatShort = (id: string) => FORMATS.find(f => f.id === id)?.short ?? id;
+/** "…regme" → "Reg M-E", for regulations newer than the built-in list too. */
+const formatShort = (id: string) => BUILTIN_FORMATS.find(f => f.id === id)?.short ?? id.replace(/^.*reg([a-z])([a-z])$/, (_, a: string, b: string) => `Reg ${a.toUpperCase()}-${b.toUpperCase()}`);
 
 export default function MyTeamsPage() {
   const [teams, setTeams, ready] = useSaved<SavedTeam[]>(SAVED_TEAMS, []);

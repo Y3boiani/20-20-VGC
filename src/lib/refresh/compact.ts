@@ -23,6 +23,8 @@ export interface Manifest {
   lastError?: string;
   /** Raw replay id → its day. */
   raw: Record<string, string>;
+  /** Names in the latest stats that the game data doesn't know (refresh job). */
+  unknown?: { species: string[]; items: string[]; moves: string[]; abilities: string[] };
   /** Last few runs, newest last. */
   history: Array<{ at: number; added: number; games: number; ms: number }>;
 }

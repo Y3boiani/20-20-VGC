@@ -7,7 +7,7 @@
  * left unanswered), and the top few that differ by at least two Pokémon are returned with the
  * reasons each pick was made. Deterministic: same data and options, same teams.
  */
-import { toID, type Generation, type StatID } from '../dex';
+import { effectiveness, toID, type Generation, type StatID, type TypeName } from '../dex';
 import type { Spread, UsageData } from '../usage';
 import type { TeamSet } from './paste';
 import { chooseSets } from './sets';
@@ -16,12 +16,16 @@ import { baseOf, findUsage, spreadEVs, suggest, summarize, type Reason } from '.
 import { findCombos, type Combo, type SynergyMon } from '../knowledge/synergy';
 import { ARCHETYPE_LABEL, archetypeMix, type ArchetypeId, type ArchetypeShare } from '../knowledge/archetypes';
 import { genericSpreads } from '../engine/belief';
+import { rolesOf, ROLE_LABEL, type RoleId } from './roles';
+import { applySpreadGoals, physical, type PlanMon, type TeamPlan } from './plan';
 
 export interface BuildOptions {
   /** Pokémon the team must include (kept in order). */
   core?: string[];
   /** Style to lean toward. */
   archetype?: ArchetypeId;
+  /** The player's plan: its Pokémon join the core, its moves, items and abilities are kept, its spread goals are applied. */
+  plan?: TeamPlan;
   /** What moves and items need (knowledge/ruleBook.ts); mechanics only when left out. */
   book?: RuleBook;
   /** Partial teams kept per step. */
@@ -63,9 +67,40 @@ export function archetypeFromBrief(brief: string): ArchetypeId | undefined {
   return ARCHETYPE_WORDS.find(([re]) => re.test(brief))?.[1];
 }
 
-function synergyMon(usage: UsageData | null, name: string): SynergyMon {
+function synergyMon(usage: UsageData | null, name: string, plan?: TeamPlan): SynergyMon {
   const u = findUsage(usage, name);
-  return { species: name, ability: u?.abilities[0]?.[0], moves: (u?.moves ?? []).filter(([m, p]) => m && p >= 0.3).map(([m]) => m) };
+  const own = planMon(plan, name);
+  const usual = (u?.moves ?? []).filter(([m, p]) => m && p >= 0.3).map(([m]) => m);
+  return {
+    species: name, ability: own?.ability ?? u?.abilities[0]?.[0], item: own?.item,
+    moves: own?.moves.length ? [...new Set([...own.moves, ...usual])].slice(0, 4) : usual,
+  };
+}
+
+const planMon = (plan: TeamPlan | undefined, name: string): PlanMon | undefined => plan?.mons.find(m => baseOf(m.species) === baseOf(name));
+
+// --- Protecting the plan --------------------------------------------------------------------
+
+/** Support roles that keep a main attacker safe. */
+const GUARD_ROLES: RoleId[] = ['fakeout', 'redirect', 'speed', 'intimidate'];
+
+function attackTypes(gen: Generation, usage: UsageData | null, name: string): TypeName[] {
+  const sp = gen.species.get(toID(name));
+  const out = new Set<TypeName>((sp?.types ?? []) as TypeName[]);
+  for (const [m, p] of findUsage(usage, name)?.moves ?? []) {
+    const md = p >= 0.3 ? gen.moves.get(toID(m)) : undefined;
+    if (md && md.category !== 'Status' && (md.basePower ?? 0) > 0) out.add(md.type as TypeName);
+  }
+  return [...out];
+}
+
+/** Common Pokémon that hit the main attacker super-effectively with a same-type attack. */
+function threatsToMain(gen: Generation, usage: UsageData, main: string): string[] {
+  const mine = (gen.species.get(toID(main))?.types ?? []) as TypeName[];
+  return usage.ranking.slice(0, 40).filter(n => baseOf(n) !== baseOf(main)).filter(n => {
+    const types = (gen.species.get(toID(n))?.types ?? []) as TypeName[];
+    return types.some(t => effectiveness(gen, t, mine) > 1);
+  }).slice(0, 12);
 }
 
 const shareOf = (mix: ArchetypeShare[], id: ArchetypeId) => mix.find(m => m.id === id)?.share ?? 0;
@@ -73,8 +108,8 @@ const shareOf = (mix: ArchetypeShare[], id: ArchetypeId) => mix.find(m => m.id =
 interface State { names: string[]; score: number; picks: BuiltPick[] }
 
 /** Whole-team score for a finished six (or as many as could be found). */
-function finalScore(gen: Generation, usage: UsageData, names: string[], want?: ArchetypeId) {
-  const mons = names.map(n => synergyMon(usage, n));
+function finalScore(gen: Generation, usage: UsageData, names: string[], want?: ArchetypeId, plan?: TeamPlan) {
+  const mons = names.map(n => synergyMon(usage, n, plan));
   const combos = findCombos(gen, mons);
   const mix = archetypeMix(gen, mons);
   const sum = summarize(gen, usage, names);
@@ -93,26 +128,49 @@ export function buildTeams(gen: Generation, usage: UsageData, opt: BuildOptions 
   const branch = opt.branch ?? 6;
   const results = opt.results ?? 3;
   const want = opt.archetype;
+  const plan = opt.plan;
+  const mon = (n: string) => synergyMon(usage, n, plan);
+  const avoid = new Set((plan?.avoid ?? []).map(baseOf));
 
-  // The core, cleaned up: known species, one per species.
+  // The core, cleaned up: plan Pokémon first, then the draft picks; known species, one per species.
   const core: string[] = [];
-  for (const raw of opt.core ?? []) {
+  for (const raw of [...(plan?.mons.map(m => m.species) ?? []), ...(opt.core ?? [])]) {
     const name = findUsage(usage, raw)?.name ?? gen.species.get(toID(raw))?.name;
     if (name && !core.some(c => baseOf(c) === baseOf(name)) && core.length < 6) core.push(name);
   }
 
-  let states: State[] = [{ names: core, score: 0, picks: core.map(name => ({ name, reasons: [{ kind: 'usage', text: 'Your pick' }] })) }];
+  // What threatens the plan's main Pokémon, and how its teammates can protect it.
+  const main = plan?.mons.find(m => m.main)?.species;
+  const mainName = main ? core.find(c => baseOf(c) === baseOf(main)) : undefined;
+  const mainThreats = mainName ? threatsToMain(gen, usage, mainName) : [];
+
+  let states: State[] = [{ names: core, score: 0, picks: core.map(name => ({ name, reasons: [{ kind: 'usage', text: planMon(plan, name) ? 'From your plan' : 'Your pick' }] })) }];
   while (states.some(s => s.names.length < 6)) {
     const next = new Map<string, State>();
     for (const s of states) {
       if (s.names.length >= 6) { next.set([...s.names].sort().join('|'), s); continue; }
-      const { suggestions } = suggest(gen, usage, s.names, branch * 2);
-      const before = want ? shareOf(archetypeMix(gen, s.names.map(n => synergyMon(usage, n))), want) : 0;
-      const ranked = suggestions.map(c => {
+      const { suggestions } = suggest(gen, usage, s.names, branch * 2 + avoid.size);
+      const before = want ? shareOf(archetypeMix(gen, s.names.map(mon)), want) : 0;
+      const haveRoles = mainName ? new Set(s.names.flatMap(n => { const m = mon(n); return rolesOf(gen, m.moves, m.ability); })) : new Set<RoleId>();
+      const ranked = suggestions.filter(c => !avoid.has(baseOf(c.name))).map(c => {
         let score = c.score;
         const reasons = [...c.reasons];
+        if (mainName) {
+          // Protect the plan: support the main Pokémon still lacks, and answers to what beats it.
+          const guards = c.roles.filter(r => GUARD_ROLES.includes(r) && !haveRoles.has(r));
+          const atk = attackTypes(gen, usage, c.name);
+          const mine = (gen.species.get(toID(c.name))?.types ?? []) as TypeName[];
+          const answers = mainThreats.filter(t => {
+            const tt = (gen.species.get(toID(t))?.types ?? []) as TypeName[];
+            return atk.some(a => effectiveness(gen, a, tt) > 1) && !tt.some(x => effectiveness(gen, x, mine) > 1);
+          });
+          score += guards.length * 0.5 + Math.min(3, answers.length) * 0.25;
+          const who = baseOf(mainName);
+          if (guards.length) reasons.unshift({ kind: 'role', text: `Protects ${who}: ${guards.map(r => ROLE_LABEL[r]).join(', ')}` });
+          else if (answers.length >= 2) reasons.unshift({ kind: 'threat', text: `Beats ${who}'s threats: ${answers.slice(0, 2).join(', ')}` });
+        }
         if (want) {
-          const after = shareOf(archetypeMix(gen, [...s.names, c.name].map(n => synergyMon(usage, n))), want);
+          const after = shareOf(archetypeMix(gen, [...s.names, c.name].map(mon)), want);
           const gain = after - before;
           // With nothing picked yet, usage alone decides, so the style has to pull harder.
           score += gain * (s.names.length ? 4 : 10);
@@ -143,7 +201,7 @@ export function buildTeams(gen: Generation, usage: UsageData, opt: BuildOptions 
   }
 
   const finished = states.map(s => {
-    const f = finalScore(gen, usage, s.names, want);
+    const f = finalScore(gen, usage, s.names, want, plan);
     return { s, f, total: s.score / Math.max(1, s.names.length - core.length) + f.score };
   }).sort((a, b) => b.total - a.total || a.s.names.join().localeCompare(b.s.names.join()));
 
@@ -153,8 +211,22 @@ export function buildTeams(gen: Generation, usage: UsageData, opt: BuildOptions 
     if (out.length >= results) break;
     if (out.some(o => s.names.filter(n => !o.names.includes(n)).length < 2)) continue;
     const arch = want ?? f.mix.find(m => m.id !== 'balance' && m.share >= 0.25)?.id;
-    const { team, notes } = chooseSets(gen, usage, s.names, { book: opt.book });
-    notes.push(...tuneSpreads(gen, usage, team, s.names, arch));
+    const byBase = <T,>(pick: (m: PlanMon) => T | undefined) =>
+      Object.fromEntries((plan?.mons ?? []).flatMap(m => { const v = pick(m); return v === undefined ? [] : [[baseOf(m.species), v]]; })) as Record<string, T>;
+    const { team, notes, warnings } = chooseSets(gen, usage, s.names, {
+      book: opt.book,
+      pins: byBase(m => (m.moves.length ? m.moves : undefined)),
+      items: byBase(m => (/-Mega/.test(m.species) ? undefined : m.item)),
+      abilities: byBase(m => m.ability),
+    });
+    notes.unshift(...warnings);
+    const goalsFor = (n: string) => { const m = planMon(plan, n); return m && (m.spread.length || m.outspeed) ? m : undefined; };
+    notes.push(...tuneSpreads(gen, usage, team, s.names, arch, new Set(s.names.filter(n => goalsFor(n)))));
+    team.forEach((set, i) => {
+      const m = goalsFor(s.names[i]);
+      const note = m ? applySpreadGoals(gen, usage, set, s.names[i], m.spread, m.outspeed) : null;
+      if (note) notes.unshift(note);
+    });
     out.push({
       names: s.names, score: Math.round(total * 100) / 100, picks: s.picks, mix: f.mix, combos: f.combos,
       problems: f.sum.problems, missingRoles: f.sum.missingRoles, threats: f.sum.threats, team, notes,
@@ -174,28 +246,16 @@ function natureOf(gen: Generation, name?: string): { plus?: StatID; minus?: Stat
   return { plus: n?.plus, minus: n?.minus };
 }
 
-/** Physical attacker? From the set's moves, else its better attacking stat. */
-function physical(gen: Generation, s: TeamSet): boolean {
-  let phys = 0, spec = 0;
-  for (const m of s.moves) {
-    const md = gen.moves.get(toID(m));
-    if (md?.category === 'Physical') phys++;
-    if (md?.category === 'Special') spec++;
-  }
-  if (phys !== spec) return phys > spec;
-  const sp = gen.species.get(toID(s.species));
-  return (sp?.baseStats.atk ?? 0) >= (sp?.baseStats.spa ?? 0);
-}
-
 /**
  * Trick Room teams want their slow members at minimum Speed (a −Speed nature, no Speed points);
  * Tailwind teams want their attackers at full Speed. Prefer a real usage spread that already does
  * this; otherwise move the Speed points and swap the nature. Returns notes for what changed.
  */
-export function tuneSpreads(gen: Generation, usage: UsageData | null, team: TeamSet[], names: string[], arch?: ArchetypeId): string[] {
+export function tuneSpreads(gen: Generation, usage: UsageData | null, team: TeamSet[], names: string[], arch?: ArchetypeId, skip?: Set<string>): string[] {
   if (arch !== 'trick-room' && arch !== 'tailwind') return [];
   const notes: string[] = [];
   team.forEach((s, i) => {
+    if (skip?.has(names[i])) return; // the player's own spread goals win
     const sp = gen.species.get(toID(names[i] ?? s.species));
     const base = sp?.baseStats.spe ?? 80;
     const u = findUsage(usage, names[i] ?? s.species);

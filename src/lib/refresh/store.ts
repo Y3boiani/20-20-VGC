@@ -48,6 +48,10 @@ export class FsStore implements Store {
   async mtime(key: string) {
     try { return (await fsp.stat(this.file(key))).mtimeMs; } catch { return 0; }
   }
+  /** Sync read for small files the app checks on every request (the regulation registry). */
+  getSync(key: string) {
+    try { return fs.readFileSync(this.file(key), 'utf8'); } catch { return null; }
+  }
   /** Sync variant for the app's hot path (usage cache key). */
   mtimeSync(key: string) {
     try { return fs.statSync(this.file(key)).mtimeMs; } catch { return 0; }

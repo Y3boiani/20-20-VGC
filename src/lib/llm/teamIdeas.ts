@@ -19,6 +19,7 @@ import { loadRuleBook } from '../knowledge/ruleBook';
 import { archetypeFromBrief, buildTeams, type BuiltPick, type BuiltTeam } from '../team/builder';
 import { ARCHETYPE_BLURB, ARCHETYPE_LABEL, type ArchetypeId } from '../knowledge/archetypes';
 import type { ReplayTeam } from '../ingest/replayStats';
+import { checkPlan, type RawPlan, type TeamPlan } from '../team/plan';
 import { generateJSON, llmConfigured, toLLMError } from './gemini';
 
 export interface TeamIdea {
@@ -41,6 +42,8 @@ export interface TeamIdea {
   evidence?: string;
   /** Who wrote the name, plan and leads. */
   writtenBy: 'ai' | 'app';
+  /** The player's plan this team was built from, and anything about it that couldn't be kept. */
+  plan?: { summary: string; notes: string[] };
 }
 
 export interface IdeasRequest {
@@ -48,6 +51,8 @@ export interface IdeasRequest {
   /** Pokémon the player wants on the team (from the draft). */
   core?: string[];
   count?: number;
+  /** The plan the player confirmed (checked again here). */
+  plan?: RawPlan;
 }
 
 const pct = (p: number) => `${Math.round(p * 100)}%`;
@@ -72,7 +77,7 @@ function styleOf(b: BuiltTeam, want?: ArchetypeId): ArchetypeId {
 const SETS: Record<string, string> = { 'trick-room': 'Sets Trick Room', tailwind: 'Sets Tailwind', weather: 'Sets the weather', terrain: 'Sets the terrain', commander: 'Commander' };
 
 /** The app's own explanation: built from combos, roles and the archetype, no AI. */
-function plainIdea(gen: Generation, usage: UsageData, b: BuiltTeam, format: VGCFormat, want: ArchetypeId | undefined, evidence?: string): TeamIdea {
+function plainIdea(gen: Generation, usage: UsageData, b: BuiltTeam, format: VGCFormat, want: ArchetypeId | undefined, evidence?: string, plan?: TeamPlan): TeamIdea {
   const style = styleOf(b, want);
   const species = (n: string) => b.team[b.names.indexOf(n)]?.species ?? baseOf(n);
 
@@ -101,15 +106,16 @@ function plainIdea(gen: Generation, usage: UsageData, b: BuiltTeam, format: VGCF
     style: label,
     summary: `${ARCHETYPE_BLURB[style]}${top.length ? ` Built around ${top.map(c => c.title).join(' and ')}.` : ''}`,
     gamePlan: [
+      plan?.summary ?? '',
       leads[0] ? `Open with ${leads[0].pair.join(' and ')}.` : '',
       top[0]?.why ?? '',
       b.threats.length ? `Be careful against ${b.threats.slice(0, 2).join(' and ')}.` : '',
     ].filter(Boolean).join(' '),
     leads, roles, writtenBy: 'app',
-  }, evidence);
+  }, evidence, plan);
 }
 
-function finish(format: VGCFormat, usage: UsageData, b: BuiltTeam, words: Pick<TeamIdea, 'name' | 'style' | 'summary' | 'gamePlan' | 'leads' | 'roles' | 'writtenBy'>, evidence?: string): TeamIdea {
+function finish(format: VGCFormat, usage: UsageData, b: BuiltTeam, words: Pick<TeamIdea, 'name' | 'style' | 'summary' | 'gamePlan' | 'leads' | 'roles' | 'writtenBy'>, evidence?: string, plan?: TeamPlan): TeamIdea {
   const report = analyzeTeam(b.team, format, usage);
   return {
     ...words,
@@ -117,8 +123,9 @@ function finish(format: VGCFormat, usage: UsageData, b: BuiltTeam, words: Pick<T
     paste: exportTeam(b.team),
     notes: b.notes,
     picks: b.picks,
-    combos: b.combos.slice(0, 6).map(c => ({ title: c.title, why: c.why })),
+    combos: b.combos.filter((c, i) => b.combos.findIndex(x => x.title === c.title) === i).slice(0, 6).map(c => ({ title: c.title, why: c.why })),
     evidence,
+    ...(plan?.mons.length ? { plan: { summary: plan.summary, notes: plan.notes } } : {}),
     check: {
       strengths: report.findings.filter(f => f.level === 'good').slice(0, 3).map(f => f.text),
       warnings: report.findings.filter(f => f.level !== 'good').slice(0, 3).map(f => f.text),
@@ -210,17 +217,19 @@ export async function suggestTeams(format: VGCFormat, usage: UsageData, req: Ide
   const count = Math.max(1, Math.min(3, req.count ?? 3));
   const core = (req.core ?? []).filter(Boolean).slice(0, 5);
   const brief = (req.brief ?? '').trim().slice(0, 600);
-  const want = archetypeFromBrief(brief);
+  const plan = req.plan ? await checkPlan(format, req.plan) : undefined;
+  const want = plan?.style ?? archetypeFromBrief(brief);
 
   const book = await loadRuleBook(format).catch(() => undefined);
-  const built = buildTeams(gen, usage, { core, archetype: want, results: count, book });
-  const plain = built.map(b => plainIdea(gen, usage, b, format, want, similarTeams(replayTeams, b.names)));
+  const built = buildTeams(gen, usage, { core, archetype: want, results: count, book, plan });
+  const plain = built.map(b => plainIdea(gen, usage, b, format, want, similarTeams(replayTeams, b.names), plan));
   if (!built.length || !llmConfigured()) return { ideas: plain, model: null };
 
   const prompt = [
     `Format: ${format.name} (Pokémon Champions: Stat Points instead of EVs, no Terastallization, one Mega Evolution per game).`,
     brief ? `What the player asked for (preferences only): """${brief}"""` : '',
     core.length ? `The player started from: ${core.join(', ')}.` : '',
+    plan?.mons.length ? `The team is built on the player's own plan; explain it in their terms and keep it central: ${plan.summary || plan.mons.map(m => `${m.species}${m.moves.length ? ` with ${m.moves.join(', ')}` : ''}`).join('; ')}` : '',
     ...built.map((b, i) => factSheet(i, b, plain[i])),
     `Explain each of the ${built.length} team${built.length > 1 ? 's' : ''} above.`,
   ].filter(Boolean).join('\n\n');

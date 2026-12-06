@@ -18,6 +18,9 @@ export interface ChooseOptions {
   book?: RuleBook;
   /** Moves the player wants kept, by species (base name). */
   pins?: Record<string, string[]>;
+  /** Items and abilities the player asked for, by species (base name). Items still obey the Item Clause. */
+  items?: Record<string, string>;
+  abilities?: Record<string, string>;
 }
 
 export interface ChosenSets {
@@ -45,7 +48,7 @@ interface Slot {
   forcedItem?: string;
 }
 
-function slotsFor(gen: Generation, usage: UsageData | null, names: string[], pins: Record<string, string[]>): Slot[] {
+function slotsFor(gen: Generation, usage: UsageData | null, names: string[], pins: Record<string, string[]>, wantItem: Record<string, string> = {}, wantAbility: Record<string, string> = {}): Slot[] {
   const stones = megaStones(gen);
   return names.map(name => {
     const sp = gen.species.get(toID(name));
@@ -55,13 +58,15 @@ function slotsFor(gen: Generation, usage: UsageData | null, names: string[], pin
     // A Mega pick holds its own stone: the one in its usage data, else the stone for that forme.
     const stone = isMega(name) ? (u?.items.find(([i]) => stones.get(i) === species)?.[0] ?? megaStoneFor(gen, name, stones)) : undefined;
     const legalAbilities = Object.values(gen.species.get(toID(species))?.abilities ?? {}) as string[];
-    const abilities: Array<[string, number]> = u?.abilities.length ? u.abilities.filter(([a]) => a).slice(0, 3) : legalAbilities.slice(0, 1).map(a => [a, 1]);
+    const asked = wantAbility[species] ?? wantAbility[name];
+    const abilities: Array<[string, number]> = asked ? [[asked, 1]]
+      : u?.abilities.length ? u.abilities.filter(([a]) => a).slice(0, 3) : legalAbilities.slice(0, 1).map(a => [a, 1]);
     return {
       name, species, u,
       moves: (u?.moves ?? []).filter(([m, p]) => m && p >= 0.03).slice(0, 12),
       items, abilities,
       pins: (pins[species] ?? pins[name] ?? []).filter(Boolean).slice(0, 4),
-      forcedItem: stone,
+      forcedItem: stone ?? wantItem[species] ?? wantItem[name],
     };
   });
 }
@@ -78,7 +83,7 @@ const like = (s: Slot, moves: string[], item?: string, ability?: string): SetLik
 
 export function chooseSets(gen: Generation, usage: UsageData | null, names: string[], opt: ChooseOptions = {}): ChosenSets {
   const book = opt.book ?? makeRuleBook();
-  const slots = slotsFor(gen, usage, names, opt.pins ?? {});
+  const slots = slotsFor(gen, usage, names, opt.pins ?? {}, opt.items, opt.abilities);
   // Start from each Pokémon's most common set.
   const cur: Array<{ moves: string[]; item?: string; ability?: string }> = slots.map(s => ({
     moves: [...new Set([...s.pins, ...s.moves.map(([m]) => m)])].slice(0, 4),
@@ -112,8 +117,8 @@ export function chooseSets(gen: Generation, usage: UsageData | null, names: stri
   // Items: best overall assignment under the Item Clause (Megas keep their stone).
   const taken = new Set<string>();
   const itemOf: Array<string | undefined> = slots.map(() => undefined);
-  slots.forEach((s, i) => { if (s.forcedItem) { itemOf[i] = s.forcedItem; taken.add(s.forcedItem); } });
-  const offers = slots.flatMap((s, i) => s.forcedItem ? [] : s.items.map(([it, p]) => ({ i, it, v: p * fitOf(book, 'item', it, teamWith(i, { item: it })).factor })))
+  slots.forEach((s, i) => { if (s.forcedItem && !taken.has(s.forcedItem)) { itemOf[i] = s.forcedItem; taken.add(s.forcedItem); } });
+  const offers = slots.flatMap((s, i) => itemOf[i] ? [] : s.items.map(([it, p]) => ({ i, it, v: p * fitOf(book, 'item', it, teamWith(i, { item: it })).factor })))
     .filter(o => o.v > 0).sort((a, b) => b.v - a.v || a.it.localeCompare(b.it));
   for (const o of offers) if (!itemOf[o.i] && !taken.has(o.it)) { itemOf[o.i] = o.it; taken.add(o.it); }
   slots.forEach((_, i) => { cur[i].item = itemOf[i]; });
@@ -124,7 +129,9 @@ export function chooseSets(gen: Generation, usage: UsageData | null, names: stri
   const final = slots.map((s, i) => like(s, cur[i].moves, cur[i].item, cur[i].ability));
   slots.forEach((s, i) => {
     if (!s.u) {
-      notes.push(`${s.species} has no usage data, so it gets a standard spread and no moves; fill them in.`);
+      notes.push(s.pins.length && s.pins.length < 4
+        ? `${s.species} has no usage data, so it gets a standard spread and only the moves you asked for; fill in the rest.`
+        : s.pins.length ? `${s.species} has no usage data, so it gets a standard spread.` : `${s.species} has no usage data, so it gets a standard spread and no moves; fill them in.`);
       return;
     }
     for (const [m] of s.moves.slice(0, 4)) {

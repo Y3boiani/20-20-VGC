@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Meta, MetaMon } from '@/lib/meta';
 import type { Dist } from '@/lib/usage';
-import { CURRENT_FORMAT, FORMATS } from '@/lib/formats';
+import { CURRENT_FORMAT } from '@/lib/formats';
+import { useLiveCurrent } from '@/lib/hooks/useFormats';
+import { DataHealth } from '@/components/DataHealth';
 import { exportTeam } from '@/lib/team/paste';
 import { FormatSelect } from '@/components/FormatSelect';
 import { Bar, Spinner, Sprite, TypeChips } from '@/components/ui';
@@ -167,6 +169,7 @@ function Movers({ title, names, meta, onPick, tone }: { title: string; names: st
 
 export default function MetaPage() {
   const [format, setFormat] = useState(CURRENT_FORMAT.id);
+  useLiveCurrent(format, setFormat);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
@@ -178,7 +181,7 @@ export default function MetaPage() {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('format');
-    if (q && FORMATS.some(f => f.id === q)) setFormat(q);
+    if (q && /^gen\d+championsvgc\d{4}reg[a-z]+$/.test(q)) setFormat(q);
     const h = decodeURIComponent(window.location.hash.replace(/^#mon=/, ''));
     if (h && window.location.hash.startsWith('#mon=')) setSelected(h);
   }, []);
@@ -216,6 +219,7 @@ export default function MetaPage() {
         <Tip id="meta">Click any Pokémon to see how it&apos;s built and who it&apos;s brought with. Its most common set is ready to copy.</Tip>
         <p className="text-muted">What people are bringing right now: who&apos;s rising, how each Pokémon is built, who outspeeds whom, and which pairs show up together.</p>
         <div className="max-w-xs"><label className="label" htmlFor="fmt">Format</label><FormatSelect id="fmt" value={format} onChange={setFormat} /></div>
+        <DataHealth />
         {meta && (
           <p className="text-sm text-muted">
             {meta.origin === 'replays' ? (

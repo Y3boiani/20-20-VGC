@@ -39,6 +39,8 @@ export interface JSONRequest {
   schema: Schema;
   /** Higher for creative work (team ideas), lower for judgement (reviews). */
   temperature?: number;
+  /** Per-model time limit, for calls the app can answer itself if Gemini is slow. */
+  timeoutMs?: number;
 }
 
 /**
@@ -75,11 +77,12 @@ export async function generateJSON<T>(req: JSONRequest): Promise<{ data: T; mode
           responseJsonSchema: req.schema,
           temperature: req.temperature ?? 0.4,
           abortSignal: abort.signal,
-          httpOptions: { timeout: ATTEMPT_MS, retryOptions: { attempts: 2, initialDelay: 1, maxDelay: 3 } },
+          httpOptions: { timeout: req.timeoutMs ?? ATTEMPT_MS, retryOptions: { attempts: 2, initialDelay: 1, maxDelay: 3 } },
         },
       });
+      const limit = req.timeoutMs ?? ATTEMPT_MS;
       const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => { abort.abort(); reject(new AttemptTimeout(`${model} took too long`)); }, ATTEMPT_MS);
+        timer = setTimeout(() => { abort.abort(); reject(new AttemptTimeout(`${model} took too long`)); }, limit);
       });
       const res = await Promise.race([call, timeout]);
       const text = res.text;

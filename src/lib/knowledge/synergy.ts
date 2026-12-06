@@ -7,6 +7,7 @@
  * "Often paired" (co-usage lift from ladder stats) is kept separate in `oftenPaired`: it says what
  * players do, while combos say why it works.
  */
+import { Dex } from '@pkmn/dex';
 import { ABILITY_IMMUNITY, effectiveness, toID, type Generation, type TypeName } from '../dex';
 import type { UsageData } from '../usage';
 
@@ -20,7 +21,7 @@ export interface SynergyMon {
 
 export type ComboKind =
   | 'commander' | 'absorb' | 'redirect-cover' | 'weather' | 'terrain' | 'trick-room' | 'tailwind'
-  | 'support' | 'helping-hand' | 'perish' | 'beat-up' | 'type-cover';
+  | 'support' | 'helping-hand' | 'perish' | 'beat-up' | 'stat-flip' | 'type-cover';
 
 export interface Combo {
   kind: ComboKind;
@@ -96,6 +97,41 @@ function into(gen: Generation, t: TypeName, m: SynergyMon): number {
   return effectiveness(gen, t, typesOf(gen, m.species));
 }
 const has = (m: SynergyMon, x: string) => m.ability === x || m.moves.includes(x);
+
+// --- Stat changes, from the game data: which moves raise or lower whose stats.
+
+type Boosts = Partial<Record<'atk' | 'def' | 'spa' | 'spd' | 'spe' | 'accuracy' | 'evasion', number>>;
+const BOOST_NAME: Record<string, string> = { atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed', accuracy: 'accuracy', evasion: 'evasiveness' };
+/** Targets a status move can be aimed at an ally with in doubles. */
+const ALLY_TARGETS = new Set(['normal', 'any', 'adjacentAlly', 'adjacentAllyOrSelf', 'allies', 'allySide']);
+
+/** A status move's stat changes on the target it can aim at a partner (Tickle: Attack and Defense −1). */
+function targetBoosts(move: string): Boosts | null {
+  const md = Dex.moves.get(move);
+  if (!md?.exists || md.category !== 'Status' || !md.boosts || !ALLY_TARGETS.has(md.target)) return null;
+  return md.boosts as Boosts;
+}
+/** An attack's drops on its user (Close Combat: Defense and Sp. Def −1). */
+function selfDrops(move: string): Boosts | null {
+  const md = Dex.moves.get(move);
+  const b = (md?.exists && md.category !== 'Status' ? md.self?.boosts : null) as Boosts | null | undefined;
+  return b && Object.values(b).some(v => (v ?? 0) < 0) ? b : null;
+}
+/** "+1 Attack and +1 Defense": the changes as they land after Contrary (flip) or Simple (double). */
+function describeBoosts(b: Boosts, k: number): string {
+  return list(Object.entries(b).filter(([, v]) => v).map(([s, v]) => `${v! * k > 0 ? '+' : ''}${v! * k} ${BOOST_NAME[s] ?? s}`));
+}
+/** The ability that actually plays: a Mega forme's own, or the Mega's when holding its stone. */
+function abilityIn(gen: Generation, m: SynergyMon): string | undefined {
+  const sp = gen.species.get(toID(m.species));
+  if (sp && /-Mega(-[XYZ])?$/.test(sp.name)) return Object.values(sp.abilities ?? {})[0] as string | undefined;
+  if (m.item && /ite( [XYZ])?$/.test(m.item) && m.item !== 'Eviolite') {
+    const suffix = /ite ([XYZ])$/.exec(m.item)?.[1];
+    const mega = gen.species.get(toID(`${m.species}-Mega${suffix ? `-${suffix}` : ''}`));
+    if (mega) return Object.values(mega.abilities ?? {})[0] as string | undefined;
+  }
+  return m.ability;
+}
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** Weather or terrain abilities on the team that would overwrite each other. */
@@ -201,12 +237,40 @@ export function findCombos(gen: Generation, team: SynergyMon[]): Combo[] {
           why: `${b.species} stops the foes from switching, so ${a.species}'s Perish Song knocks them out in three turns.` });
       }
 
+      // --- Stat drops aimed at a Contrary partner become boosts; boosts aimed at a Simple partner double.
+      const bAbility = abilityIn(gen, b);
+      if (bAbility === 'Contrary' || bAbility === 'Simple') {
+        const flip = bAbility === 'Contrary';
+        const usable = a.moves.map(m => ({ m, b: targetBoosts(m) }))
+          .filter((x): x is { m: string; b: Boosts } => !!x.b && Object.values(x.b).some(v => flip ? (v ?? 0) < 0 : (v ?? 0) > 0));
+        if (usable.length) {
+          const moves = usable.map(x => x.m);
+          const fast = abilityIn(gen, a) === 'Prankster' ? ` Prankster makes ${moves.length > 1 ? 'them' : 'it'} go first.` : '';
+          out.push({
+            kind: 'stat-flip', members: [a.species, b.species], strength: 3, title: `${list(moves)} + ${bAbility}`,
+            why: flip
+              ? `${a.species} uses ${list(moves)} on its partner ${b.species}, and Contrary turns the drops into boosts (${usable.map(x => `${x.m}: ${describeBoosts(x.b, -1)}`).join('; ')}).${fast}`
+              : `${a.species}'s ${list(moves)} on ${b.species} counts twice thanks to Simple (${usable.map(x => `${x.m}: ${describeBoosts(x.b, 2)}`).join('; ')}).${fast}`,
+          });
+        }
+      }
+
       // --- Beat Up into Justified.
       if (a.moves.includes('Beat Up') && b.ability === 'Justified') {
         out.push({ kind: 'beat-up', members: [a.species, b.species], strength: 2, title: 'Beat Up + Justified',
           why: `${a.species}'s Beat Up hits ${b.species} with Dark moves, and Justified raises its Attack once per hit.` });
       }
     }
+  }
+
+  // --- Contrary on its own: attacks that lower the user's stats raise them instead.
+  for (const m of mons) {
+    if (abilityIn(gen, m) !== 'Contrary') continue;
+    const drops = m.moves.map(x => ({ x, b: selfDrops(x) })).filter((d): d is { x: string; b: Boosts } => !!d.b);
+    if (!drops.length) continue;
+    const bulkOnly = drops.every(d => Object.keys(d.b).every(k => k === 'def' || k === 'spd'));
+    out.push({ kind: 'stat-flip', members: [m.species], strength: 2, title: `Contrary + ${list(drops.map(d => d.x))}`,
+      why: `Contrary turns ${list(drops.map(d => d.x))}'s drops into boosts, so every use makes ${m.species} ${bulkOnly ? 'bulkier' : 'stronger'} (${drops.map(d => `${d.x}: ${describeBoosts(d.b, -1)}`).join('; ')}).` });
   }
 
   // --- Speed modes, grouped: one setter with everyone who benefits.

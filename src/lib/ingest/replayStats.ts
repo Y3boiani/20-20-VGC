@@ -257,3 +257,51 @@ export function blendUsage(ours: UsageData, prior: UsageData | null, priorIsSame
   const ranking = Object.keys(mons).sort((a, b) => mons[b].usage - mons[a].usage);
   return { format: ours.format, source: `${ours.source}${priorIsSameFormat ? `, blended with ${prior.source}` : `; sets filled out from ${prior.source}`}`, battles: ours.battles, mons, ranking };
 }
+
+/** Games at which a new regulation's own usage counts half (n / (n + k)). */
+export const COLD_START_GAMES = 150;
+/** Sets seen at which a Pokémon's own sets count half. */
+export const COLD_START_SETS = 30;
+
+/**
+ * A new regulation's usage while its own data is thin: our games shrunk toward the previous
+ * regulation's usage, by sample size. Usage weight w = n / (n + 150) for n games; each Pokémon's
+ * moves, items and abilities use its own count of sets the same way. A Pokémon from the previous
+ * regulation that should have appeared at least 5 times by now but never has is taken as no longer
+ * legal and dropped (Champions has no legality data in the dex to ask).
+ */
+export function shrinkBlend(ours: UsageData, games: number, prior: UsageData, priorLabel: string, k = COLD_START_GAMES, kSets = COLD_START_SETS): UsageData & { gone: string[] } {
+  const w = games / (games + k);
+  const teams = games * 2;
+  const mix = (a: Dist, b: Dist, wa: number, limit: number, drop: Set<string>): Dist => {
+    const m = new Map<string, number>();
+    for (const [x, p] of a) if (!drop.has(x)) m.set(x, (m.get(x) ?? 0) + wa * p);
+    for (const [x, p] of b) if (!drop.has(x)) m.set(x, (m.get(x) ?? 0) + (1 - wa) * p);
+    return [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, limit);
+  };
+  const gone = new Set(prior.ranking.filter(n => !ours.mons[n] && prior.mons[n].usage * teams >= 5));
+  const none = new Set<string>();
+  const mons: Record<string, UsageMon> = {};
+  for (const name of new Set([...ours.ranking, ...prior.ranking])) {
+    if (gone.has(name)) continue;
+    const o = ours.mons[name];
+    const p = prior.mons[name];
+    if (!p) { mons[name] = { ...o!, usage: w * o!.usage, teammates: o!.teammates.filter(([x]) => !gone.has(x)) }; continue; }
+    const seen = (o?.usage ?? 0) * teams;
+    const ws = o ? seen / (seen + kSets) : 0;
+    mons[name] = {
+      name,
+      usage: w * (o?.usage ?? 0) + (1 - w) * p.usage,
+      abilities: mix(o?.abilities ?? [], p.abilities, o?.abilities.length ? ws : 0, 4, none),
+      items: mix(o?.items ?? [], p.items, o?.items.length ? ws : 0, 12, none),
+      moves: mix(o?.moves ?? [], p.moves, o?.moves.length ? ws : 0, 24, none),
+      spreads: p.spreads,
+      teammates: mix(o?.teammates ?? [], p.teammates, w, 20, gone),
+    };
+  }
+  const ranking = Object.keys(mons).sort((a, b) => mons[b].usage - mons[a].usage);
+  return {
+    format: ours.format, battles: games, mons, ranking, gone: [...gone],
+    source: `${ours.source}, shrunk toward ${priorLabel} (${Math.round(w * 100)}% new data${gone.size ? `; ${gone.size} Pokémon not seen any more dropped` : ''})`,
+  };
+}

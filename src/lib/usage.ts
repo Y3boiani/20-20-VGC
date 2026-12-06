@@ -1,11 +1,12 @@
 import fs from 'fs/promises';
 import fsSync from 'fs';
-import { blendUsage, type ReplayStats } from './ingest/replayStats';
+import { blendUsage, shrinkBlend, type ReplayStats } from './ingest/replayStats';
 import { genericSpreads } from './engine/belief';
 import path from 'path';
-import type { VGCFormat, StatsSource } from './formats';
+import { previousOf, type VGCFormat, type StatsSource } from './formats';
 import { genFor, itemName, moveName, abilityName } from './dex';
 import { dataStore } from './refresh/store';
+import { syncRegistry } from './registry';
 
 /** Probability distribution as [display name, probability] pairs, most likely first. */
 export type Dist = Array<[string, number]>;
@@ -50,13 +51,19 @@ const legacyReplayFile = (format: VGCFormat) => path.join(LEGACY_REPLAY_STATS_DI
 const smogonFile = (format: VGCFormat) => path.join(CACHE_DIR, `${format.id}.json`);
 const mtimeOf = (f: string) => { try { return fsSync.statSync(f).mtimeMs; } catch { return 0; } };
 
-/** Our own replay stats for the format (from the refresh job), or null. */
+/** Our own replay stats for the format (from the refresh job), or null when there are under 50 games. */
 export async function readReplayStats(format: VGCFormat): Promise<ReplayStats | null> {
+  const stats = await readAllReplayStats(format);
+  return stats && stats.games >= MIN_REPLAY_GAMES ? stats : null;
+}
+
+/** Our own replay stats however few games they cover (the cold-start blend weighs them by count). */
+async function readAllReplayStats(format: VGCFormat): Promise<ReplayStats | null> {
   const text = (await dataStore().get(statsKey(format.id))) ?? await fs.readFile(legacyReplayFile(format), 'utf8').catch(() => null);
   if (!text) return null;
   try {
     const stats = JSON.parse(text) as ReplayStats;
-    return stats.games >= MIN_REPLAY_GAMES ? stats : null;
+    return stats.games > 0 ? stats : null;
   } catch { return null; }
 }
 
@@ -65,8 +72,12 @@ export async function readReplayStats(format: VGCFormat): Promise<ReplayStats | 
  * replays, else Smogon's alone. Re-reads when either file changes (the refresh job rewrites them).
  */
 export function getUsage(format: VGCFormat): Promise<UsageData | null> {
+  syncRegistry();
+  const prev = previousOf(format);
+  // A new regulation leans on the previous one's usage, so its key includes that one's files too.
+  const prevStamp = prev ? `${dataStore().mtimeSync(statsKey(prev.id))}@${mtimeOf(smogonFile(prev))}` : '';
   const stamp = dataStore().mtimeSync(statsKey(format.id)) || mtimeOf(legacyReplayFile(format));
-  const key = `${format.id}@${stamp}@${mtimeOf(smogonFile(format))}`;
+  const key = `${format.id}@${stamp}@${mtimeOf(smogonFile(format))}@${prevStamp}`;
   let p = mem.get(key);
   if (!p) {
     p = loadBlended(format).catch(err => {
@@ -79,12 +90,28 @@ export function getUsage(format: VGCFormat): Promise<UsageData | null> {
   return p;
 }
 
+/**
+ * With Smogon stats for this regulation: our replays blended in once there are 50+ games.
+ * Without (a new regulation): our games shrunk toward the previous regulation's usage by sample
+ * size (`shrinkBlend`), so the numbers move smoothly from the old meta to the new one.
+ */
 async function loadBlended(format: VGCFormat): Promise<UsageData | null> {
-  const [smogon, own] = await Promise.all([loadUsage(format), readReplayStats(format)]);
-  if (!own) return smogon;
+  const [smogon, all] = await Promise.all([loadUsage(format), readAllReplayStats(format)]);
   // Smogon's file for this exact regulation, or a fallback from an earlier one?
   const same = !!smogon && smogon.source.includes(`${format.id} (`);
-  const out = blendUsage(own.usage, smogon, same);
+  let out: UsageData;
+  if (same) {
+    const own = all && all.games >= MIN_REPLAY_GAMES ? all : null;
+    if (!own) return smogon;
+    out = blendUsage(own.usage, smogon, true);
+  } else {
+    const prev = previousOf(format);
+    const prior = (prev ? await getUsage(prev) : null) ?? smogon;
+    const label = prev && prior !== smogon ? `${prev.short} usage` : (smogon?.source ?? 'older stats');
+    if (!all) return prior ? { ...prior, format: format.id, source: `${label} (no ${format.short} games yet)` } : null;
+    if (!prior) return all.usage;
+    out = shrinkBlend(all.usage, all.games, prior, label);
+  }
   // Pokémon new to this regulation have no Smogon spreads yet: give them a standard one.
   const gen = genFor(format);
   for (const m of Object.values(out.mons)) {

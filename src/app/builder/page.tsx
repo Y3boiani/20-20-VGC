@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { TeamReport } from '@/lib/team/analysis';
 import { CURRENT_FORMAT, MAX_SP, MAX_SP_TOTAL } from '@/lib/formats';
+import { useLiveCurrent } from '@/lib/hooks/useFormats';
 import { ItemPicker } from '@/components/ItemPicker';
 import { Tip } from '@/components/Tip';
 import { ItemIcon, ItemLabel } from '@/components/ItemIcon';
@@ -54,6 +55,9 @@ export default function BuilderPage() {
   const reportRef = useRef<HTMLDivElement>(null);
 
   const [loaded, setLoaded] = useState(false);
+  // A saved or shared team keeps its own regulation; an empty builder follows the live current one.
+  const [ownFormat, setOwnFormat] = useState(false);
+  useLiveCurrent(format, setFormat, loaded && !ownFormat);
   // Read the share link once: the hash is cleared below, and React may run this effect twice.
   const sharedRef = useRef<{ hash: string; stashed: boolean } | null>(null);
   useEffect(() => {
@@ -65,7 +69,7 @@ export default function BuilderPage() {
       try {
         const j = JSON.parse(saved);
         if (j.team?.length) setTeam(pad(j.team));
-        if (j.format) setFormat(j.format);
+        if (j.format) { setFormat(j.format); if (j.team?.some((s: TeamSet) => s.species)) setOwnFormat(true); }
         if (j.notes?.length) setNotes(j.notes);
         setName(j.name ?? ''); setSavedId(j.savedId);
       } catch { /* ignore */ }
@@ -74,6 +78,7 @@ export default function BuilderPage() {
       if (!sharedRef.current.stashed) { stashBuilderTeam(BUILDER_STORAGE); sharedRef.current.stashed = true; }
       const f = new URLSearchParams(window.location.search).get('format');
       if (f) setFormat(f);
+      setOwnFormat(true);
       setTeam(pad(shared)); setName(''); setSavedId(undefined);
       setNotes(['You opened a shared team. Save it to keep it in My teams.']);
       history.replaceState(null, '', window.location.pathname);

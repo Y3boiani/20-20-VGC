@@ -35,6 +35,14 @@ export function IdeaCard({ idea, format }: { idea: TeamIdea; format: string }) {
         </div>
         <p className="max-w-prose leading-relaxed">{idea.summary}</p>
         {idea.evidence && <p className="text-sm text-info">{idea.evidence}</p>}
+        {idea.plan && (
+          <div className="space-y-0.5 text-sm">
+            <p className="text-accent"><span aria-hidden>✓ </span>Built on your plan{idea.plan.summary ? `: ${idea.plan.summary}` : ''}</p>
+            {[...idea.plan.notes, ...idea.notes.filter(n => n.includes('as you asked') || n.includes('spread built for'))].map((n, i) => (
+              <p key={i} className="text-muted"><span aria-hidden>• </span>{n}</p>
+            ))}
+          </div>
+        )}
       </header>
 
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">

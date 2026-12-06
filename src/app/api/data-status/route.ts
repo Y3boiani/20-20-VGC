@@ -1,22 +1,45 @@
 import { NextResponse } from 'next/server';
-import { activeFormats } from '@/lib/refresh/job';
+import { activeFormats, hasUnknown } from '@/lib/refresh/job';
 import { readDays, readManifest } from '@/lib/refresh/compact';
 import { dataStore } from '@/lib/refresh/store';
 import { nextRefreshAt } from '@/lib/refresh/timer';
+import { readRegistry, syncRegistry } from '@/lib/registry';
+import { FORMATS } from '@/lib/formats';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** How fresh our own meta data is, per active format. */
+export interface Problem { level: 'warn' | 'info'; text: string }
+
+const HOUR = 3600_000;
+const ago = (ms: number) => (ms >= 48 * HOUR ? `${Math.round(ms / (24 * HOUR))} days` : `${Math.max(1, Math.round(ms / HOUR))} hours`);
+
+/** How fresh our own meta data is, per active format, and anything a person should know about. */
 export async function GET() {
+  syncRegistry();
   const store = dataStore();
+  const now = Date.now();
   const hours = Number(process.env.REFRESH_EVERY_HOURS ?? (process.env.VERCEL ? 0 : 6));
-  const { current, previous } = activeFormats();
-  const formats = await Promise.all([current, previous].filter(Boolean).map(async f => {
+  const { current, previous, upcoming } = activeFormats();
+  const reg = await readRegistry(store);
+  const problems: Problem[] = [];
+
+  const formats = await Promise.all([current, ...upcoming, previous].filter(f => !!f).map(async f => {
     const m = await readManifest(store, f!.id);
     const days = await readDays(store, f!.id);
+    const role = f === current ? 'current' : f === previous ? 'previous' : 'upcoming';
+    if (role !== 'previous') {
+      if (m.lastError) problems.push({ level: 'warn', text: `${f!.short}: the last refresh failed (${m.lastError}).` });
+      if (hours && m.lastRun && now - m.lastRun > 2 * hours * HOUR) problems.push({ level: 'warn', text: `${f!.short}: no refresh for ${ago(now - m.lastRun)} (it should run every ${hours} hours).` });
+      if (role === 'current' && m.watermark && now - m.watermark * 1000 > 24 * HOUR) problems.push({ level: 'warn', text: `${f!.short}: the newest game we have is ${ago(now - m.watermark * 1000)} old.` });
+      if (hasUnknown(m.unknown)) {
+        const u = m.unknown!;
+        const names = [...u.species, ...u.items, ...u.moves, ...u.abilities];
+        problems.push({ level: 'warn', text: `${f!.short}: ${names.length} name${names.length > 1 ? 's' : ''} in the games aren't in our game data (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}). Update @pkmn/sim and @smogon/calc.` });
+      }
+    }
     return {
-      format: f!.id,
+      format: f!.id, short: f!.short, role,
       lastRun: m.lastRun || null,
       nextRun: hours && m.lastRun ? nextRefreshAt(m.lastRun, hours) : null,
       lastAdded: m.lastAdded,
@@ -26,7 +49,23 @@ export async function GET() {
       rawReplays: Object.keys(m.raw).length,
       staleDays: days.filter(d => d.stale).length,
       newestGame: m.watermark ? new Date(m.watermark * 1000).toISOString() : null,
+      unknown: m.unknown ?? null,
     };
   }));
-  return NextResponse.json({ everyHours: hours, formats });
+
+  if (reg?.pending) {
+    const f = FORMATS.find(x => x.id === reg.pending!.id);
+    if (f) problems.push({ level: 'info', text: `${f.short} is on Showdown (${reg.pending.games} ladder games in the last day vs ${reg.pending.currentGames} for ${current.short}). It becomes the current regulation once it has as many.` });
+  }
+  if (reg?.adoptedAt && now - reg.adoptedAt < 3 * 24 * HOUR) {
+    problems.push({ level: 'info', text: `${current.short} became the current regulation ${ago(now - reg.adoptedAt)} ago; its numbers lean on ${previous?.short ?? 'older data'} until it has more games.` });
+  }
+
+  return NextResponse.json({
+    everyHours: hours,
+    current: current.id,
+    formats,
+    problems,
+    regulations: { checkedAt: reg?.checkedAt ?? null, events: (reg?.events ?? []).slice(-5), retired: reg?.retired ?? {} },
+  });
 }

@@ -4,12 +4,15 @@ import { useRouter } from 'next/navigation';
 import type { DraftSummary, Suggestion, Reason } from '@/lib/team/draft';
 import type { TeamIdea } from '@/lib/llm/teamIdeas';
 import { ROLES } from '@/lib/team/roles';
-import { CURRENT_FORMAT, FORMATS } from '@/lib/formats';
+import { CURRENT_FORMAT } from '@/lib/formats';
+import { useLiveCurrent } from '@/lib/hooks/useFormats';
 import { useAiStatus } from '@/lib/hooks/useAiStatus';
 import { BUILDER_STORAGE } from '@/lib/storage';
 import { FAVOURITES, openInBuilder as putInBuilder, useSaved } from '@/lib/saved';
 import { FormatSelect } from '@/components/FormatSelect';
 import { IdeaCard } from '@/components/IdeaCard';
+import { PlanEditor } from '@/components/PlanEditor';
+import { emptyPlan, type TeamPlan } from '@/lib/team/planTypes';
 import { Tip } from '@/components/Tip';
 import { Spinner, Sprite, TypeChip, TypeChips } from '@/components/ui';
 
@@ -30,6 +33,7 @@ const REASON_ICON: Record<Reason['kind'], string> = { synergy: '✦', clash: '!'
 export default function BuildPage() {
   const router = useRouter();
   const [format, setFormat] = useState(CURRENT_FORMAT.id);
+  useLiveCurrent(format, setFormat);
   const [picks, setPicks] = useState<string[]>([]);
   const [history, setHistory] = useState<string[][]>([]);
   const [summary, setSummary] = useState<DraftSummary | null>(null);
@@ -38,6 +42,13 @@ export default function BuildPage() {
   const [preview, setPreview] = useState<Suggestion | null>(null);
   const [usage, setUsage] = useState<UsageEntry[]>([]);
   const [allSpecies, setAllSpecies] = useState<string[]>([]);
+  const [allItems, setAllItems] = useState<string[]>([]);
+  const [plan, setPlan] = useState<TeamPlan | null>(null);
+  const [planBy, setPlanBy] = useState<'ai' | 'app' | 'hand'>('app');
+  const [planNote, setPlanNote] = useState('');
+  const [planBusy, setPlanBusy] = useState(false);
+  /** The brief the current plan was read from, so an edited brief can be read again. */
+  const [readFrom, setReadFrom] = useState('');
   const [q, setQ] = useState('');
   const [opening, setOpening] = useState(false);
   const [brief, setBrief] = useState('');
@@ -55,14 +66,14 @@ export default function BuildPage() {
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const f = sp.get('format');
-    if (f && FORMATS.some(x => x.id === f)) setFormat(f);
+    if (f && /^gen\d+championsvgc\d{4}reg[a-z]+$/.test(f)) setFormat(f);
     const c = sp.get('core');
     if (c) setPicks([...new Set(c.split(',').map(s => s.trim()).filter(Boolean))].slice(0, 6));
   }, []);
 
   useEffect(() => {
     fetch(`/api/usage?format=${format}`).then(r => r.json()).then(j => setUsage(j.mons ?? []));
-    fetch(`/api/dex?format=${format}`).then(r => r.json()).then(j => setAllSpecies(j.species ?? []));
+    fetch(`/api/dex?format=${format}`).then(r => r.json()).then(j => { setAllSpecies(j.species ?? []); setAllItems(j.items ?? []); });
   }, [format]);
 
   useEffect(() => {
@@ -105,16 +116,29 @@ export default function BuildPage() {
     setTimeout(() => ideaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
 
+  async function readBrief() {
+    setPlanBusy(true); setAiError(''); setPlanNote('');
+    try {
+      const res = await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format, brief }) });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      setPlan(j.plan); setPlanBy(j.by); setPlanNote(j.note ?? ''); setReadFrom(brief.trim()); setIdea(null);
+    } catch (e) { setAiError(e instanceof Error ? e.message : String(e)); }
+    finally { setPlanBusy(false); }
+  }
+  function clearPlan() { setPlan(null); setPlanNote(''); setReadFrom(''); setIdea(null); }
+  const briefChanged = !!brief.trim() && brief.trim() !== readFrom;
+
   async function finishWithAi() {
     // "Try another" walks through the builder's other teams (it returns up to three) before asking again.
-    const key = `${format}|${picks.join(',')}|${brief.trim()}`;
+    const key = `${format}|${picks.join(',')}|${brief.trim()}|${plan ? JSON.stringify({ ...plan, notes: [] }) : ''}`;
     const next = pool.current.key === key ? pool.current.ideas.find(x => !seenIdeas.current.has(ideaKey(x))) : undefined;
     if (next) return show(next, pool.current.note);
     // Seen them all: the builder is deterministic, so cycle rather than ask again.
     if (pool.current.key === key && pool.current.ideas.length) { seenIdeas.current.clear(); return show(pool.current.ideas[0], pool.current.note); }
     setAiBusy(true); setAiError(''); setAiNote(''); setIdea(null);
     try {
-      const res = await fetch('/api/ideas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format, brief, core: picks, count: 3 }) });
+      const res = await fetch('/api/ideas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format, brief, core: picks, count: 3, ...(plan ? { plan } : {}) }) });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
       pool.current = { key, ideas: j.ideas ?? [], note: j.aiNote ?? '' };
@@ -205,14 +229,24 @@ export default function BuildPage() {
       {!full && <section className="band-accent"><div className="card max-w-3xl space-y-3" role="region" aria-labelledby="ai">
         <h2 id="ai" className="heading text-xl">Finish it for me</h2>
         <p className="text-sm text-muted">
-          The app fills the remaining slots around {picks.length ? picks.join(', ') : 'the current meta'}, weighing partners, combos, weak spots and threats, and tunes the spreads to the team&apos;s style.
-          {ai?.configured ? ' AI then explains the game plan and leads.' : ' Add a free Gemini key and AI will also write the game plan.'}
+          Describe your idea and the app reads it into a plan you can check: the Pokémon, moves and spreads you want. It then fills the remaining slots around {picks.length ? picks.join(', ') : 'your plan or the current meta'}, weighing partners, combos, weak spots and threats.
+          {ai?.configured ? ' AI reads your idea and explains the game plan.' : ' Add a free Gemini key and AI will read your idea and write the game plan; without one the app reads it itself.'}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <input className="input max-w-md flex-1" value={brief} onChange={e => setBrief(e.target.value)} maxLength={600} aria-label="What are you after? (optional)"
-            placeholder="Optional style: Trick Room, rain, Tailwind…" onKeyDown={e => { if (e.key === 'Enter' && !aiBusy) finishWithAi(); }} />
-          <button className="btn" disabled={aiBusy} onClick={finishWithAi}>{idea ? 'Try another' : 'Finish it for me'}</button>
+          <input className="input max-w-xl flex-1" value={brief} onChange={e => setBrief(e.target.value)} maxLength={600} aria-label="What are you after? (optional)"
+            placeholder="e.g. Mega Staraptor + Whimsicott Tickle/Charm, Staraptor max Speed and bulk"
+            onKeyDown={e => { if (e.key === 'Enter' && !aiBusy && !planBusy) (briefChanged ? readBrief() : finishWithAi()); }} />
+          {briefChanged
+            ? <button className="btn" disabled={planBusy || aiBusy} onClick={readBrief}>{plan ? 'Read it again' : 'Read my idea'}</button>
+            : !plan && <button className="btn" disabled={aiBusy} onClick={finishWithAi}>{idea ? 'Try another' : 'Finish it for me'}</button>}
+          {!plan && !briefChanged && <button className="btn-ghost text-sm" onClick={() => { setPlan(emptyPlan()); setPlanBy('hand'); }}>Or plan it by hand</button>}
         </div>
+        {planBusy && <Spinner label={ai?.configured ? 'AI is reading your idea.' : 'Reading your idea.'} />}
+        {planNote && <p className="text-sm text-warn">! {planNote}</p>}
+        {plan && (
+          <PlanEditor plan={plan} onChange={p => { setPlan(p); }} format={format} species={allSpecies} items={allItems} by={planBy}
+            onBuild={finishWithAi} onClear={clearPlan} busy={aiBusy} buildLabel={idea ? 'Try another' : 'Build 3 teams'} />
+        )}
         {aiBusy && <Spinner label={ai?.configured ? 'Building the team, then writing the game plan. This takes up to 30 seconds.' : 'Building the team.'} />}
         {aiError && <p className="text-sm text-bad">{aiError}</p>}
         {aiNote && <p className="text-sm text-warn">! {aiNote}</p>}

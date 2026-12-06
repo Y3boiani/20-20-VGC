@@ -10,7 +10,7 @@
  *     re-rank, contradicted ones are dropped and listed in the report.
  * Your corrections in `needs-overrides.json` beat everything.
  */
-import type { VGCFormat } from '../formats';
+import { previousOf, type VGCFormat } from '../formats';
 import type { Store } from '../refresh/store';
 import { dataStore } from '../refresh/store';
 import { readDays } from '../refresh/compact';
@@ -158,6 +158,8 @@ export async function buildKnowledge(store: Store, format: VGCFormat, opt: { ai?
 }
 
 const cache = new Map<string, { stamp: number; book: RuleBook }>();
+/** Below this many teams, a regulation also uses the previous one's learned rules. */
+const CARRY_OVER_TEAMS = 200;
 
 /** The rule book for a format: mechanics + overrides + learned + checked AI tags. */
 export async function loadRuleBook(format: VGCFormat): Promise<RuleBook> {
@@ -167,9 +169,18 @@ export async function loadRuleBook(format: VGCFormat): Promise<RuleBook> {
   if (hit && hit.stamp === stamp) return hit.book;
   let extra: NeedRule[] = [];
   const text = stamp ? await store.get(knowledgeKey(format.id)) : null;
-  if (text) {
-    const k = JSON.parse(text) as KnowledgeFile;
-    extra = [...k.learned, ...k.ai.filter(r => r.verdict !== 'contradicts')];
+  const k = text ? (JSON.parse(text) as KnowledgeFile) : null;
+  if (k) extra = [...k.learned, ...k.ai.filter(r => r.verdict !== 'contradicts')];
+  // A new regulation with few teams keeps the previous one's learned rules for features it
+  // hasn't learned anything about yet; its own rules win wherever they exist.
+  const prev = previousOf(format);
+  if (prev && (k?.teams.replay ?? 0) + (k?.teams.tournament ?? 0) < CARRY_OVER_TEAMS) {
+    const ptext = await store.get(knowledgeKey(prev.id));
+    if (ptext) {
+      const pk = JSON.parse(ptext) as KnowledgeFile;
+      const own = new Set(extra.map(r => `${r.kind}|${r.name}`));
+      extra.push(...pk.learned.filter(r => !own.has(`${r.kind}|${r.name}`)).map(r => ({ ...r, evidence: `${r.evidence ?? ''}${r.evidence ? ' ' : ''}(from ${prev.short})` })));
+    }
   }
   const book = makeRuleBook(extra);
   cache.set(format.id, { stamp, book });
