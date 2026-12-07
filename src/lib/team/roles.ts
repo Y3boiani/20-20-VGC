@@ -25,8 +25,8 @@ const FIELD_ABIL = new Set([
 ]);
 const FIELD_MOVES = new Set(['sunnyday', 'raindance', 'sandstorm', 'snowscape', 'electricterrain', 'psychicterrain', 'grassyterrain', 'mistyterrain']);
 
-/** Roles a set covers, from its moves and ability. */
-export function rolesOf(gen: Generation, moves: string[], ability?: string): RoleId[] {
+/** Roles a set covers, from its moves and ability (or abilities: a Mega's own one counts too). */
+export function rolesOf(gen: Generation, moves: string[], ability?: string | string[]): RoleId[] {
   const out = new Set<RoleId>();
   for (const m of moves) {
     const id = toID(m);
@@ -37,9 +37,11 @@ export function rolesOf(gen: Generation, moves: string[], ability?: string): Rol
     const md = gen.moves.get(id);
     if (md && md.category !== 'Status' && (md.basePower ?? 0) >= 60 && (md.target === 'allAdjacentFoes' || md.target === 'allAdjacent')) out.add('spread');
   }
-  const ab = toID(ability ?? '');
-  if (ab === 'intimidate') out.add('intimidate');
-  if (FIELD_ABIL.has(ab)) out.add('field');
+  for (const a of Array.isArray(ability) ? ability : [ability ?? '']) {
+    const ab = toID(a);
+    if (ab === 'intimidate') out.add('intimidate');
+    if (FIELD_ABIL.has(ab)) out.add('field');
+  }
   return ROLES.map(r => r.id).filter(id => out.has(id));
 }
 

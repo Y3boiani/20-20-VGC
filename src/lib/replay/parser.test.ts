@@ -19,3 +19,13 @@ describe('parseReplay', () => {
     expect(replayIdFromInput('https://replay.pokemonshowdown.com/smogtours-gen9vgc2025regi-12345?p2')).toBe('smogtours-gen9vgc2025regi-12345');
   });
 });
+
+describe('open team sheets', () => {
+  it('reads packed names back as written (Good as Gold, U-turn, Will-O-Wisp)', () => {
+    const raw = JSON.parse(fs.readFileSync('src/lib/__fixtures__/champions-regmd-commander.json', 'utf8'));
+    raw.log = raw.log.replace(/\|showteam\|p1\|[^\n]*/, '|showteam|p1|Gholdengo||LifeOrb|GoodasGold|MakeItRain,Uturn,WilloWisp,Protect|Timid||M|||50|]Rotom-Wash||SitrusBerry|Levitate|HydroPump,VoltSwitch,WilloWisp,Protect|Modest||M|||50|');
+    const sheet = parseReplay(raw).teamSheets.p1!;
+    expect(sheet[0]).toMatchObject({ species: 'Gholdengo', item: 'Life Orb', ability: 'Good as Gold', moves: ['Make It Rain', 'U-turn', 'Will-O-Wisp', 'Protect'] });
+    expect(sheet[1].species).toBe('Rotom-Wash');
+  });
+});

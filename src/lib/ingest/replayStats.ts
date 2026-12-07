@@ -44,7 +44,7 @@ export interface ReplayStats {
 }
 
 /** Bump when tallying changes, so the refresh job rebuilds day aggregates from raw replays. */
-export const AGG_SCHEMA = 3;
+export const AGG_SCHEMA = 4;
 
 export interface MonTally {
   teams: number; seen: number; sheets: number;

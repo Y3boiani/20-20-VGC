@@ -25,7 +25,7 @@ import { backfill, DEFAULT_SAMPLE } from '../ingest/sample';
 import { refreshSmogon, statsKey } from '../usage';
 import { MONTHS_PREFIX, monthsSince } from '../meta';
 import { fetchNew, rawKey, rawPrefix, showdownFetcher, type Fetcher } from './fetchNew';
-import { compactRaw, daysPrefix, readDays, readManifest, rebuildDays, writeManifest, type Manifest } from './compact';
+import { adoptOrphans, compactRaw, daysPrefix, readDays, readManifest, rebuildDays, writeManifest, type Manifest } from './compact';
 import type { Store } from './store';
 import { importTournaments, limitless } from '../ingest/tournaments';
 import { buildKnowledge } from '../knowledge/ruleBook';
@@ -133,9 +133,12 @@ async function refreshFormat(store: Store, format: VGCFormat, fetchIt: boolean, 
   if (migrated) opt.log(`  ${format.short}: moved ${migrated} older replay files into raw/`);
   const touched = new Set<string>();
 
+  const have = new Set((await store.list(rawPrefix(format.id))).map(k => path.basename(k, '.json')));
+  // The previous regulation is read-only, so only formats this run maintains are healed.
+  const orphans = fetchIt || current ? await adoptOrphans(store, format.id, m, have, opt.now, opt.rawDays, touched) : 0;
+  if (orphans) opt.log(`  ${format.short}: counted ${orphans} replays an earlier run saved but didn't record`);
   try {
     if (fetchIt) {
-      const have = new Set((await store.list(rawPrefix(format.id))).map(k => path.basename(k, '.json')));
       const now = Math.floor(opt.now.getTime() / 1000);
       let added: Array<{ id: string; uploadtime: number }>;
       if (!m.watermark || opt.backfill) {

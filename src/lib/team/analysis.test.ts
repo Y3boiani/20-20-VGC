@@ -54,3 +54,28 @@ describe('team analysis', () => {
     expect(report.meta.length).toBeGreaterThan(10);
   });
 });
+
+describe('a Mega plays with its own ability', () => {
+  it('Charizard @ Charizardite Y listed with Blaze still counts as the sun setter', async () => {
+    const team = importTeam(`Charizard @ Charizardite Y
+Ability: Blaze
+SPs: 2 HP / 32 SpA / 32 Spe
+Timid Nature
+- Heat Wave
+- Weather Ball
+- Solar Beam
+- Protect
+
+Venusaur @ Life Orb
+Ability: Chlorophyll
+SPs: 2 HP / 32 SpA / 32 Spe
+Modest Nature
+- Giga Drain
+- Sludge Bomb
+- Sleep Powder
+- Protect`);
+    const report = analyzeTeam(team, CURRENT_FORMAT, null);
+    expect(report.roles.find(r => r.id === 'field')?.by).toEqual(['Charizard-Mega-Y']);
+    expect(report.mix[0].id).toBe('sun');
+  });
+});

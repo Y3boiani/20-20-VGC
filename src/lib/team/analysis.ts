@@ -3,7 +3,7 @@
  * most-used Pokémon (each on its most common set). Pure: usage data is passed in.
  */
 import type { Generation, SetSpec, StatID, TypeName } from '../dex';
-import { fitOf, makeRuleBook, type FeatureKind, type RuleBook, type SetLike } from '../knowledge/needs';
+import { abilitiesOf, fitOf, makeRuleBook, type FeatureKind, type RuleBook, type SetLike } from '../knowledge/needs';
 import { ABILITY_IMMUNITY, ALL_TYPES, damage, effectiveness, genFor, makePokemon, toID, Field } from '../dex';
 import { MAX_SP, MAX_SP_TOTAL, type VGCFormat } from '../formats';
 import type { UsageData, UsageMon } from '../usage';
@@ -291,12 +291,13 @@ export function analyzeTeam(team: TeamSet[], format: VGCFormat, usage: UsageData
   }
 
   // --- roles and speed benchmarks -----------------------------------------------------------------
-  const roleBy = specs.map(s => rolesOf(gen, s.moves ?? [], s.ability));
+  const roleBy = specs.map(s => rolesOf(gen, s.moves ?? [], abilitiesOf({ species: s.species, item: s.item, ability: s.ability, moves: [] })));
   const roles = ROLES.map(r => ({ ...r, by: specs.filter((_, i) => roleBy[i].includes(r.id)).map(s => s.species) }));
   const speed = speedBench(members, meta);
 
   // --- synergy and archetype -----------------------------------------------------------------------
-  const syn = specs.map(s => ({ species: s.species, ability: s.ability, moves: s.moves ?? [], item: s.item }));
+  // A Mega plays with its forme's ability (Charizard @ Charizardite Y sets sun with Drought, not Blaze).
+  const syn = specs.map(s => ({ species: s.species, ability: abilitiesOf({ species: s.species, item: s.item, ability: s.ability, moves: [] }).at(-1), moves: s.moves ?? [], item: s.item }));
   const combos = findCombos(gen, syn);
   const clash = fieldClashes(syn);
   if (clash) findings.push({ level: 'warn', text: clash });

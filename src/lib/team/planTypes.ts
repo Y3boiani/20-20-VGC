@@ -41,7 +41,7 @@ export interface TeamPlan {
 
 /** A plan as it arrives from Gemini, the text reader or the page: nothing checked yet. */
 export interface RawPlan {
-  mons?: Array<{ species?: string; mega?: boolean; item?: string; ability?: string; moves?: string[]; spread?: string[]; outspeed?: string; main?: boolean }>;
+  mons?: Array<{ species?: string; mega?: boolean; megaForme?: string; item?: string; ability?: string; moves?: string[]; spread?: string[]; outspeed?: string; main?: boolean }>;
   avoid?: string[];
   style?: string;
   summary?: string;

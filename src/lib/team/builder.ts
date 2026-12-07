@@ -11,7 +11,7 @@ import { effectiveness, toID, type Generation, type StatID, type TypeName } from
 import type { Spread, UsageData } from '../usage';
 import type { TeamSet } from './paste';
 import { chooseSets } from './sets';
-import type { RuleBook } from '../knowledge/needs';
+import { abilitiesOf, type RuleBook } from '../knowledge/needs';
 import { baseOf, findUsage, spreadEVs, suggest, summarize, type Reason } from './draft';
 import { findCombos, type Combo, type SynergyMon } from '../knowledge/synergy';
 import { ARCHETYPE_LABEL, archetypeMix, type ArchetypeId, type ArchetypeShare } from '../knowledge/archetypes';
@@ -151,7 +151,7 @@ export function buildTeams(gen: Generation, usage: UsageData, opt: BuildOptions 
       if (s.names.length >= 6) { next.set([...s.names].sort().join('|'), s); continue; }
       const { suggestions } = suggest(gen, usage, s.names, branch * 2 + avoid.size);
       const before = want ? shareOf(archetypeMix(gen, s.names.map(mon)), want) : 0;
-      const haveRoles = mainName ? new Set(s.names.flatMap(n => { const m = mon(n); return rolesOf(gen, m.moves, m.ability); })) : new Set<RoleId>();
+      const haveRoles = mainName ? new Set(s.names.flatMap(n => { const m = mon(n); return rolesOf(gen, m.moves, abilitiesOf(m)); })) : new Set<RoleId>();
       const ranked = suggestions.filter(c => !avoid.has(baseOf(c.name))).map(c => {
         let score = c.score;
         const reasons = [...c.reasons];

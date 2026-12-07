@@ -46,11 +46,31 @@ export class S3Store implements Store {
     this.prefix = cfg.prefix ? cfg.prefix.replace(/\/?$/, '/') : '';
   }
   private k(key: string) { return this.prefix + key; }
+
+  /**
+   * One call, retried on a dropped connection or a 5xx (the SDK doesn't retry a socket that dies
+   * mid-write), so one network hiccup doesn't end a 10-minute refresh. Not used for the lock.
+   */
+  private async retry<T>(call: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await call();
+      } catch (e) {
+        const code = (e as { code?: string }).code ?? '';
+        const transient = /^(ECONNRESET|ECONNABORTED|ECONNREFUSED|EPIPE|ETIMEDOUT|EAI_AGAIN|UND_ERR_SOCKET)$/.test(code)
+          || (status(e) ?? 0) >= 500 || /socket hang up/i.test((e as Error).message ?? '');
+        if (!transient || attempt >= 4) throw e;
+        await new Promise(r => setTimeout(r, 250 * 2 ** attempt));
+      }
+    }
+  }
+  private send = ((cmd: Parameters<S3Client['send']>[0]) => this.retry(() => this.s3.send(cmd))) as S3Client['send'];
+
   private unk(key: string) { return key.slice(this.prefix.length); }
 
   async get(key: string) {
     try {
-      const r = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: this.k(key) }));
+      const r = await this.send(new GetObjectCommand({ Bucket: this.bucket, Key: this.k(key) }));
       if (r.LastModified) this.stamps.set(key, { ms: r.LastModified.getTime(), at: Date.now() });
       return (await r.Body?.transformToString('utf-8')) ?? null;
     } catch (e) {
@@ -61,7 +81,7 @@ export class S3Store implements Store {
 
   /** S3 writes are atomic: readers see the old object or the new one. */
   async put(key: string, data: string) {
-    await this.s3.send(new PutObjectCommand({ Bucket: this.bucket, Key: this.k(key), Body: data, ContentType: 'application/json' }));
+    await this.send(new PutObjectCommand({ Bucket: this.bucket, Key: this.k(key), Body: data, ContentType: 'application/json' }));
     this.stamps.set(key, { ms: Date.now(), at: Date.now() });
   }
 
@@ -71,7 +91,7 @@ export class S3Store implements Store {
     const out: string[] = [];
     let token: string | undefined;
     do {
-      const r = await this.s3.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: this.k(`${base}/`), Delimiter: '/', ContinuationToken: token }));
+      const r = await this.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: this.k(`${base}/`), Delimiter: '/', ContinuationToken: token }));
       for (const c of r.Contents ?? []) if (c.Key) out.push(this.unk(c.Key));
       for (const p of r.CommonPrefixes ?? []) if (p.Prefix) out.push(this.unk(p.Prefix).replace(/\/$/, ''));
       token = r.IsTruncated ? r.NextContinuationToken : undefined;
@@ -84,7 +104,7 @@ export class S3Store implements Store {
     const out: string[] = [];
     let token: string | undefined;
     do {
-      const r = await this.s3.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: this.k(prefix), ContinuationToken: token }));
+      const r = await this.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: this.k(prefix), ContinuationToken: token }));
       for (const c of r.Contents ?? []) if (c.Key) out.push(this.unk(c.Key));
       token = r.IsTruncated ? r.NextContinuationToken : undefined;
     } while (token);
@@ -94,10 +114,10 @@ export class S3Store implements Store {
   /** Like FsStore: removes the key and, if it names a folder, everything under it. */
   async remove(key: string) {
     const base = key.replace(/\/$/, '');
-    await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: this.k(base) })).catch(() => {});
+    await this.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: this.k(base) })).catch(() => {});
     const under = await this.listAll(`${base}/`);
     for (let i = 0; i < under.length; i += 1000) {
-      await this.s3.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: under.slice(i, i + 1000).map(x => ({ Key: this.k(x) })), Quiet: true } }));
+      await this.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: under.slice(i, i + 1000).map(x => ({ Key: this.k(x) })), Quiet: true } }));
     }
     for (const k of [base, ...under]) this.stamps.set(k, { ms: 0, at: Date.now() });
   }
@@ -107,7 +127,7 @@ export class S3Store implements Store {
     if (hit && Date.now() - hit.at < STAMP_TTL_MS) return hit.ms;
     let ms = 0;
     try {
-      const r = await this.s3.send(new HeadObjectCommand({ Bucket: this.bucket, Key: this.k(key) }));
+      const r = await this.send(new HeadObjectCommand({ Bucket: this.bucket, Key: this.k(key) }));
       ms = r.LastModified?.getTime() ?? 0;
     } catch (e) {
       if (status(e) !== 404 && (e as Error).name !== 'NotFound') throw e;

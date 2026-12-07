@@ -95,6 +95,28 @@ export async function rebuildDays(store: Store, gen: Generation, format: VGCForm
   return rebuilt.sort();
 }
 
+/**
+ * Raw replays on disk that the manifest doesn't know: a run that died after writing them but
+ * before saving the manifest. Without this, the next run sees them as "already have", skips them,
+ * and they are never counted. Ones still inside the raw window join their day (which then gets
+ * re-tallied); older ones are deleted, because their day was already compacted without them.
+ */
+export async function adoptOrphans(store: Store, formatId: string, m: Manifest, have: Iterable<string>, now: Date, rawDays: number, touched: Set<string>): Promise<number> {
+  const cutoff = new Date(now.getTime() - rawDays * 86_400_000).toISOString().slice(0, 10);
+  let adopted = 0;
+  for (const id of have) {
+    if (id in m.raw) continue;
+    const text = await store.get(rawKey(formatId, id));
+    const up = text ? (JSON.parse(text) as { uploadtime?: number }).uploadtime : undefined;
+    const day = up ? dayOf(up) : null;
+    if (!day || day < cutoff) { await store.remove(rawKey(formatId, id)); continue; }
+    m.raw[id] = day;
+    touched.add(day);
+    adopted++;
+  }
+  return adopted;
+}
+
 /** Deletes raw replays older than `rawDays` once their day has a current aggregate. Returns how many. */
 export async function compactRaw(store: Store, formatId: string, m: Manifest, now: Date, rawDays: number): Promise<number> {
   const cutoff = new Date(now.getTime() - rawDays * 86_400_000).toISOString().slice(0, 10);

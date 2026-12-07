@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { FsStore } from './store';
-import { evenSpread, rawPrefix, type Fetcher, type SearchHit } from './fetchNew';
+import { evenSpread, rawKey, rawPrefix, type Fetcher, type SearchHit } from './fetchNew';
 import { refreshRunningSince, runRefresh } from './job';
 import { readManifest, readDays, toGames } from './compact';
 import { combineDays, decayWeight, tallyDays, AGG_SCHEMA } from '../ingest/replayStats';
@@ -113,6 +113,21 @@ describe('refresh job', () => {
     // The day aggregates (and so the stats) are untouched.
     expect((await readDays(store, CURRENT_FORMAT.id)).reduce((a, d) => a + d.games, 0)).toBe(games);
     expect(JSON.parse((await store.get(statsKey(CURRENT_FORMAT.id)))!).games).toBe(games);
+  });
+
+  it('counts replays a crashed run saved but never recorded', async () => {
+    const pool = Array.from({ length: 6 }, (_, i) => clone(i, NOW - 3600 - i * 7200));
+    await runRefresh(store, opts(fakeShowdown(pool), NOW));
+    const games = JSON.parse((await store.get(statsKey(CURRENT_FORMAT.id)))!).games as number;
+    // A run died after writing these two, before saving the manifest.
+    const fresh = clone(50, NOW - 1800), stale = clone(51, NOW - 30 * DAY);
+    for (const r of [fresh, stale]) await store.put(rawKey(CURRENT_FORMAT.id, r.id), JSON.stringify(r));
+    const r = await runRefresh(store, opts(fakeShowdown([...pool, fresh, stale]), NOW + 60));
+    expect(r.results[0].added).toBe(0); // both look "already have" to the fetch...
+    expect(JSON.parse((await store.get(statsKey(CURRENT_FORMAT.id)))!).games).toBe(games + 1); // ...but the fresh one is counted
+    const m = await readManifest(store, CURRENT_FORMAT.id);
+    expect(m.raw[fresh.id]).toBeTruthy();
+    expect(await store.get(rawKey(CURRENT_FORMAT.id, stale.id))).toBeNull(); // its day was already compacted
   });
 
   it('does not run twice at once', async () => {

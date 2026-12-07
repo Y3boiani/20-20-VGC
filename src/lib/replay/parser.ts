@@ -242,7 +242,8 @@ export function parseReplay(raw: RawReplay): ParsedBattle {
       }
       case 'showteam': {
         const side = args[1] as SideID;
-        const team = Teams.unpackTeam(args.slice(2).join('|'));
+        // With the dex, packed names ("GoodasGold", "Uturn") come back as written, not guessed from capitals.
+        const team = Teams.unpackTeam(args.slice(2).join('|'), Dex as unknown as Parameters<typeof Teams.unpackTeam>[1]);
         if (team) {
           teamSheets[side] = team.team.map(s => ({
             species: s.species, item: s.item, ability: s.ability, moves: s.moves,

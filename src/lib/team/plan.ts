@@ -22,7 +22,7 @@ export * from './planTypes';
 const isGoal = (g: string): g is SpreadGoal => (SPREAD_GOALS as readonly string[]).includes(g);
 
 /** "Mega Staraptor", "Staraptor-Mega", "mega staraptor x" → species and whether it Mega Evolves. */
-function resolveSpecies(gen: Generation, raw: string, mega?: boolean): { name: string; base: string; mega: boolean; suffix?: string } | null {
+function resolveSpecies(gen: Generation, raw: string, mega?: boolean, forme?: string): { name: string; base: string; mega: boolean; suffix?: string } | null {
   let s = raw.trim();
   let wantsMega = !!mega;
   const pre = /^mega\s+(.+?)(?:\s+([XYZ]))?$/i.exec(s);
@@ -30,8 +30,11 @@ function resolveSpecies(gen: Generation, raw: string, mega?: boolean): { name: s
   const sp = gen.species.get(toID(s));
   if (!sp) return null;
   const isMegaForme = /-Mega(-[XYZ])?$/.test(sp.name);
-  const suffix = /-Mega-([XYZ])$/.exec(sp.name)?.[1];
-  return { name: sp.name, base: baseOf(sp.name), mega: wantsMega || isMegaForme, suffix };
+  const base = baseOf(sp.name);
+  // "Charizard" + forme Y → Charizard-Mega-Y, but only if that forme exists (Staraptor has no Y).
+  const asked = forme && /^[XYZ]$/i.test(forme) && gen.species.get(toID(`${base}-Mega-${forme}`)) ? forme.toUpperCase() : undefined;
+  const suffix = /-Mega-([XYZ])$/.exec(sp.name)?.[1] ?? asked;
+  return { name: sp.name, base, mega: wantsMega || isMegaForme || !!asked, suffix };
 }
 
 /** Check a plan against the dex and learnsets. Never throws: problems become notes. */
@@ -43,7 +46,7 @@ export async function checkPlan(format: VGCFormat, raw: RawPlan): Promise<TeamPl
 
   for (const r of (raw.mons ?? []).slice(0, 8)) {
     if (!r?.species?.trim()) continue;
-    const sp = resolveSpecies(gen, r.species, r.mega);
+    const sp = resolveSpecies(gen, r.species, r.mega, r.megaForme);
     if (!sp) { notes.push(`Couldn't find a Pokémon called "${r.species}", so it was left out.`); continue; }
     if (mons.some(m => baseOf(m.species) === sp.base)) continue;
     if (mons.length >= 6) { notes.push(`${sp.base} was left out: a team has six Pokémon.`); continue; }

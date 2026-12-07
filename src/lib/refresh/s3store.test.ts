@@ -87,4 +87,19 @@ describe('S3Store', () => {
     expect(b).toBeTruthy();
     expect(await store.lock('refresh', 60_000)).toBeTruthy();
   });
+
+  it('retries a dropped connection, but not a real error', async () => {
+    const s3 = (store as unknown as { s3: { send: (c: unknown) => Promise<unknown> } }).s3;
+    const real = s3.send.bind(s3);
+    let drops = 1;
+    s3.send = async c => {
+      if (drops-- > 0) throw Object.assign(new Error('write ECONNABORTED'), { code: 'ECONNABORTED', $metadata: { attempts: 1 } });
+      return real(c);
+    };
+    await store.put('stats/a.json', 'ok');
+    expect(await store.get('stats/a.json')).toBe('ok');
+    drops = 0;
+    s3.send = async () => { throw Object.assign(new Error('AccessDenied'), { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } }); };
+    await expect(store.put('stats/b.json', 'x')).rejects.toThrow('AccessDenied');
+  });
 });

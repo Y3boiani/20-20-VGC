@@ -162,6 +162,16 @@ function coresOf(latest: UsageData): MetaCore[] {
   return cores.sort((x, y) => y.together - x.together).slice(0, 12);
 }
 
+/**
+ * Sheets list a Mega's base ability ("Charizard-Mega-Y, Blaze"), but once it Mega Evolves it plays
+ * with the forme's own ability (Drought). Show that, so the numbers match what you face.
+ */
+function megaAbilities(gen: ReturnType<typeof genFor>, name: string, d: Dist): Dist {
+  if (!/-Mega/.test(name)) return d;
+  const own = Object.values(gen.species.get(toID(name))?.abilities ?? {}) as string[];
+  return own.length === 1 ? [[own[0], 1]] : d;
+}
+
 function monOf(gen: ReturnType<typeof genFor>, basis: VGCFormat, latest: UsageData, name: string, i: number, extra: Pick<MetaMon, 'prevRank' | 'trend' | 'delta' | 'direction'>): MetaMon {
   const u = latest.mons[name];
   const set = { ...usageSpec(u, basis, gen) };
@@ -173,12 +183,12 @@ function monOf(gen: ReturnType<typeof genFor>, basis: VGCFormat, latest: UsageDa
     usage: u.usage,
     moves: u.moves.slice(0, 10),
     items: u.items.slice(0, 6),
-    abilities: u.abilities,
+    abilities: megaAbilities(gen, name, u.abilities),
     spreads: u.spreads.slice(0, 5),
     teammates: u.teammates.slice(0, 8),
     set,
     speed: speedOf(set, u.items.find(([k]) => k === 'Choice Scarf')?.[1] ?? 0),
-    roles: usualRoles(gen, u.moves, u.abilities),
+    roles: usualRoles(gen, u.moves, megaAbilities(gen, name, u.abilities)),
   };
 }
 

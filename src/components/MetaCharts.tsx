@@ -59,7 +59,12 @@ export function TrendChart({ mon, months }: { mon: MetaMon; months: string[] }) 
             <text x={L - 6} y={y(t) + 3} textAnchor="end" fontSize={10} fill="var(--color-muted)">{Math.round(t * 100)}%</text>
           </g>
         ))}
-        {months.map((m, i) => <text key={m} x={x(i)} y={H - 6} textAnchor="middle" fontSize={10} fill="var(--color-muted)">{MONTH[Number(m.slice(5, 7)) - 1]}</text>)}
+        {/* Months: one label each. Days: just the first and last date ("2 Dec", "7 Dec"), so they don't crowd. */}
+        {months.map((m, i) => (unit(months) === 'month' || i === 0 || i === months.length - 1) && (
+          <text key={m} x={x(i)} y={H - 6} textAnchor={unit(months) === 'day' ? (i === 0 ? 'start' : 'end') : 'middle'} fontSize={10} fill="var(--color-muted)">
+            {unit(months) === 'day' ? monthLabel(m) : MONTH[Number(m.slice(5, 7)) - 1]}
+          </text>
+        ))}
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="var(--color-muted)" strokeWidth={1} />}
         <polyline points={segs} fill="none" stroke="var(--color-info)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {vals.map((v, i) => v !== null && (
