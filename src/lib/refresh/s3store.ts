@@ -144,7 +144,15 @@ export class S3Store implements Store {
       return async () => { await this.remove(key); };
     };
     try { return await take(); } catch (e) {
-      if (status(e) !== 412 && status(e) !== 409) throw e;
+      // Some S3-compatible stores (Backblaze B2, older MinIO) don't support conditional writes and
+      // reject the header. Fall back to read-then-write: not atomic, but the GitHub workflow's
+      // concurrency group already keeps two refreshes from running at once.
+      if (status(e) !== 412 && status(e) !== 409) {
+        const held = JSON.parse((await this.get(key).catch(() => null)) ?? '{}') as { until?: number };
+        if ((held.until ?? 0) > Date.now()) return null;
+        await this.put(key, JSON.stringify({ until: Date.now() + ttlMs }));
+        return async () => { await this.remove(key); };
+      }
       try {
         const held = JSON.parse((await this.get(key)) ?? '{}') as { until?: number };
         if ((held.until ?? 0) > Date.now()) return null;

@@ -57,29 +57,35 @@ catches up on a long gap takes several minutes; the Meta page says when one is r
 
 ## Hosting on Vercel
 
-Vercel serves the site. The data lives in an S3-compatible bucket (Cloudflare R2's free tier is
-enough), and a GitHub Actions workflow refreshes it every 6 hours. The refresh runs on GitHub
+Vercel serves the site. The data lives in an S3-compatible bucket (the free tiers of Backblaze B2
+or Cloudflare R2 are enough; B2 doesn't ask for a card), and a GitHub Actions workflow refreshes it
+every 6 hours. The refresh runs on GitHub
 rather than on Vercel because catching up on a day of games can take over 10 minutes, and
 Vercel stops functions after 5.
 
-1. **Make a bucket.** In Cloudflare, create an R2 bucket (for example `vgc-analyser`) and an R2 API
-   token with read and write access to it. Note the account's S3 endpoint
-   (`https://<account id>.r2.cloudflarestorage.com`).
+1. **Make a private bucket** (for example `vgc-analyser`) and a key with read and write access to it.
+   - Backblaze B2: Buckets, then Create a Bucket (Private). Application Keys, then Add a New
+     Application Key for that bucket (Read and Write). The endpoint is on the bucket's card, like
+     `s3.us-east-005.backblazeb2.com`: use `https://` plus that, and the middle part
+     (`us-east-005`) as the region.
+   - Cloudflare R2: an R2 bucket and an R2 API token (Object Read & Write). Endpoint
+     `https://<account id>.r2.cloudflarestorage.com`, region `auto`.
 2. **Upload today's data** (optional, but the meta is empty until the first refresh otherwise). Put
    the `STORE_*` values in `.env.local`, then run `npm run push-data`. Remove them again afterwards
    if you want local runs to keep using `data/`.
 3. **Add the refresh secrets on GitHub.** In the repository, open Settings, then Secrets and
    variables, then Actions, and add `STORE_BUCKET`, `STORE_ENDPOINT`, `STORE_ACCESS_KEY_ID`,
-   `STORE_SECRET_ACCESS_KEY` and (optional) `GEMINI_API_KEY`. Then open the Actions tab, pick
+   `STORE_SECRET_ACCESS_KEY`, `STORE_REGION` and (optional) `GEMINI_API_KEY`
+   (`gh secret set -f .env.local` sets them all from the file). Then open the Actions tab, pick
    "Meta refresh" and choose "Run workflow" once to check it works. After that it runs every 6 hours.
 4. **Import the repository in Vercel** and set these environment variables:
 
    | Variable | Value |
    |---|---|
    | `STORE_BUCKET` | the bucket name |
-   | `STORE_ENDPOINT` | the R2 S3 endpoint |
-   | `STORE_REGION` | `auto` |
-   | `STORE_ACCESS_KEY_ID`, `STORE_SECRET_ACCESS_KEY` | from the R2 API token |
+   | `STORE_ENDPOINT` | the bucket's S3 endpoint |
+   | `STORE_REGION` | B2: the region in the endpoint (`us-east-005`); R2: `auto` |
+   | `STORE_ACCESS_KEY_ID`, `STORE_SECRET_ACCESS_KEY` | B2: keyID and applicationKey; R2: the API token's keys |
    | `GEMINI_API_KEY` | optional, for the AI write-ups |
 
 5. **Deploy.** `/api/data-status` shows how fresh the data is, and the Meta page warns when the

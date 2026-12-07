@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { activeFormats, hasUnknown, refreshRunningSince } from '@/lib/refresh/job';
 import { readDays, readManifest } from '@/lib/refresh/compact';
-import { dataStore } from '@/lib/refresh/store';
+import { dataStore, NO_BUCKET } from '@/lib/refresh/store';
 import { nextRefreshAt } from '@/lib/refresh/timer';
 import { readRegistry, registryReady } from '@/lib/registry';
 import { FORMATS } from '@/lib/formats';
@@ -9,13 +9,17 @@ import { FORMATS } from '@/lib/formats';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export interface Problem { level: 'warn' | 'info'; text: string }
+/** `owner`: for whoever runs the site (in /api/data-status), not shown to players on the Meta page. */
+export interface Problem { level: 'warn' | 'info'; text: string; owner?: boolean }
 
 const HOUR = 3600_000;
 const ago = (ms: number) => (ms >= 48 * HOUR ? `${Math.round(ms / (24 * HOUR))} days` : `${Math.max(1, Math.round(ms / HOUR))} hours`);
 
 /** How fresh our own meta data is, per active format, and anything a person should know about. */
 export async function GET() {
+  if (process.env.VERCEL && !process.env.STORE_BUCKET) {
+    return NextResponse.json({ everyHours: 0, running: false, formats: [], problems: [{ level: 'warn', text: NO_BUCKET }] });
+  }
   await registryReady();
   const store = dataStore();
   const now = Date.now();
@@ -41,7 +45,7 @@ export async function GET() {
       if (hasUnknown(m.unknown)) {
         const u = m.unknown!;
         const names = [...u.species, ...u.items, ...u.moves, ...u.abilities];
-        problems.push({ level: 'warn', text: `${f!.short}: ${names.length} name${names.length > 1 ? 's' : ''} in the games aren't in our game data (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}). Update @pkmn/sim and @smogon/calc.` });
+        problems.push({ level: 'warn', text: `${f!.short}: ${names.length} name${names.length > 1 ? 's' : ''} in the games aren't in our game data (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}). Update @pkmn/sim and @smogon/calc.`, owner: true });
       }
     }
     return {

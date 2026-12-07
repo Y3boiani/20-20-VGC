@@ -82,9 +82,13 @@ let shared: Store | null = null;
  * The app's store: S3-compatible object storage when STORE_BUCKET is set (hosting), else the
  * `data/` folder on this machine.
  */
+export const NO_BUCKET = "This site isn't connected to its data bucket. Set STORE_BUCKET, STORE_REGION, STORE_ACCESS_KEY_ID and STORE_SECRET_ACCESS_KEY in the hosting environment variables, then redeploy.";
+
 export function dataStore(): Store {
   if (!shared) {
     const cfg = s3ConfigFromEnv();
+    // Vercel's disk is read-only: without a bucket nothing can be stored, so say so plainly.
+    if (!cfg && process.env.VERCEL) throw new Error(NO_BUCKET);
     shared = cfg ? new S3Store(cfg) : new FsStore();
   }
   return shared;

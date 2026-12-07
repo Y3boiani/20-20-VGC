@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 
-interface Problem { level: 'warn' | 'info'; text: string }
+interface Problem { level: 'warn' | 'info'; text: string; owner?: boolean }
 interface Status { problems?: Problem[]; running?: boolean }
 
 const POLL_MS = 20_000;
@@ -27,7 +27,9 @@ export function DataHealth() {
     load();
     return () => { live = false; clearTimeout(timer); };
   }, []);
-  const problems = finished ? (status.problems ?? []).filter(p => p.level === 'warn') : (status.problems ?? []);
+  // Notes for the site's owner (e.g. "update @pkmn/sim") stay in /api/data-status; players can't act on them.
+  const shown = (status.problems ?? []).filter(p => !p.owner);
+  const problems = finished ? shown.filter(p => p.level === 'warn') : shown;
   if (!problems.length && !finished) return null;
   return (
     <ul className="space-y-0.5 text-sm" aria-label="Data status" aria-live="polite">

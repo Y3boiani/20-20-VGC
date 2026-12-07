@@ -102,4 +102,18 @@ describe('S3Store', () => {
     s3.send = async () => { throw Object.assign(new Error('AccessDenied'), { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } }); };
     await expect(store.put('stats/b.json', 'x')).rejects.toThrow('AccessDenied');
   });
+
+  it('locks without conditional writes, for stores that reject them (Backblaze B2)', async () => {
+    const s3 = (store as unknown as { s3: { send: (c: { input: Record<string, unknown> }) => Promise<unknown> } }).s3;
+    const real = s3.send.bind(s3);
+    s3.send = async c => {
+      if (c.input.IfNoneMatch) throw Object.assign(new Error('NotImplemented'), { name: 'NotImplemented', $metadata: { httpStatusCode: 501 } });
+      return real(c);
+    };
+    const release = await store.lock('refresh', 60_000);
+    expect(release).toBeTruthy();
+    expect(await store.lock('refresh', 60_000)).toBeNull(); // held
+    await release!();
+    expect(await store.lock('refresh', 60_000)).toBeTruthy(); // free again
+  });
 });
