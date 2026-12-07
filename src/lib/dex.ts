@@ -4,6 +4,7 @@ import { Species as CalcSpecies } from '@smogon/calc/dist/data/species';
 import { Moves as CalcMoves } from '@smogon/calc/dist/data/moves';
 import { Items as CalcItems } from '@smogon/calc/dist/data/items';
 import { Abilities as CalcAbilities } from '@smogon/calc/dist/data/abilities';
+import { Dex } from '@pkmn/dex';
 import type { VGCFormat } from './formats';
 
 /**
@@ -87,6 +88,16 @@ export interface SetSpec {
   level?: number;
 }
 
+/**
+ * The battle species for a name: colour variants that play the same (Vivillon-Tundra,
+ * Alcremie-Salted-Cream, Gastrodon-East) become their base species, which is all the calc knows.
+ */
+export function canonSpecies(name: string): string {
+  if (!name) return name;
+  const s = Dex.species.get(name);
+  return s.exists && s.isCosmeticForme ? s.baseSpecies : name;
+}
+
 export function makePokemon(
   gen: Generation,
   set: SetSpec,
@@ -95,9 +106,10 @@ export function makePokemon(
     abilityOn?: boolean;
   } = {},
 ): Pokemon | null {
-  if (!gen.species.get(toID(set.species))) return null;
+  const species = canonSpecies(set.species);
+  if (!gen.species.get(toID(species))) return null;
   try {
-    const p = new Pokemon(gen, set.species, {
+    const p = new Pokemon(gen, species, {
       level: set.level ?? 50,
       ability: set.ability || undefined,
       item: set.item || undefined,

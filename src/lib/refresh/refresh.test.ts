@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { FsStore } from './store';
 import { evenSpread, rawPrefix, type Fetcher, type SearchHit } from './fetchNew';
-import { runRefresh } from './job';
+import { refreshRunningSince, runRefresh } from './job';
 import { readManifest, readDays, toGames } from './compact';
 import { combineDays, decayWeight, tallyDays, AGG_SCHEMA } from '../ingest/replayStats';
 import { CURRENT_FORMAT, type VGCFormat } from '../formats';
@@ -116,8 +116,10 @@ describe('refresh job', () => {
   });
 
   it('does not run twice at once', async () => {
+    expect(await refreshRunningSince(store)).toBeNull();
     const release = await store.lock('refresh', 60_000);
     expect(release).toBeTruthy();
+    expect(await refreshRunningSince(store)).not.toBeNull(); // the status page says a refresh is running
     const r = await runRefresh(store, opts(fakeShowdown([]), NOW));
     expect(r.ran).toBe(false);
     await release!();

@@ -6,7 +6,8 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 
 /**
- * For a hosted cron (Vercel Cron, GitHub Actions, ...): runs one refresh pass. Needs
+ * Runs one refresh pass on request, for hosts that can run it in time (a catch-up pass can take
+ * over 10 minutes; on Vercel the GitHub Actions workflow refreshes instead). Needs
  * `Authorization: Bearer $CRON_SECRET`; without a configured secret the route is off.
  */
 async function handle(req: Request) {

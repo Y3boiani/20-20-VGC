@@ -42,7 +42,8 @@ npm run dev                  # http://localhost:3000
 ```
 
 Without a Gemini key everything still works; the app writes its own plain summaries instead.
-The meta refreshes itself every 6 hours while the server runs (`REFRESH_EVERY_HOURS`).
+The meta refreshes itself every 6 hours while the server runs (`REFRESH_EVERY_HOURS`). A run that
+catches up on a long gap takes several minutes; the Meta page says when one is running.
 
 | Command | What it does |
 |---|---|
@@ -56,8 +57,10 @@ The meta refreshes itself every 6 hours while the server runs (`REFRESH_EVERY_HO
 
 ## Hosting on Vercel
 
-Vercel has no lasting disk, so the app keeps its data in an S3-compatible bucket.
-Cloudflare R2's free tier is enough.
+Vercel serves the site. The data lives in an S3-compatible bucket (Cloudflare R2's free tier is
+enough), and a GitHub Actions workflow refreshes it every 6 hours. The refresh runs on GitHub
+rather than on Vercel because catching up on a day of games can take over 10 minutes, and
+Vercel stops functions after 5.
 
 1. **Make a bucket.** In Cloudflare, create an R2 bucket (for example `vgc-analyser`) and an R2 API
    token with read and write access to it. Note the account's S3 endpoint
@@ -65,7 +68,11 @@ Cloudflare R2's free tier is enough.
 2. **Upload today's data** (optional, but the meta is empty until the first refresh otherwise). Put
    the `STORE_*` values in `.env.local`, then run `npm run push-data`. Remove them again afterwards
    if you want local runs to keep using `data/`.
-3. **Import the repository in Vercel** and set these environment variables:
+3. **Add the refresh secrets on GitHub.** In the repository, open Settings, then Secrets and
+   variables, then Actions, and add `STORE_BUCKET`, `STORE_ENDPOINT`, `STORE_ACCESS_KEY_ID`,
+   `STORE_SECRET_ACCESS_KEY` and (optional) `GEMINI_API_KEY`. Then open the Actions tab, pick
+   "Meta refresh" and choose "Run workflow" once to check it works. After that it runs every 6 hours.
+4. **Import the repository in Vercel** and set these environment variables:
 
    | Variable | Value |
    |---|---|
@@ -73,12 +80,10 @@ Cloudflare R2's free tier is enough.
    | `STORE_ENDPOINT` | the R2 S3 endpoint |
    | `STORE_REGION` | `auto` |
    | `STORE_ACCESS_KEY_ID`, `STORE_SECRET_ACCESS_KEY` | from the R2 API token |
-   | `CRON_SECRET` | any long random string |
    | `GEMINI_API_KEY` | optional, for the AI write-ups |
 
-4. **Deploy.** `vercel.json` schedules `/api/cron/refresh` once a day (the most Vercel's free plan
-   allows). Vercel sends the `CRON_SECRET` with each call, and the route refuses calls without it.
-   `/api/data-status` shows how fresh the data is.
+5. **Deploy.** `/api/data-status` shows how fresh the data is, and the Meta page warns when the
+   last refresh is more than 12 hours old.
 
 ## Under the hood
 

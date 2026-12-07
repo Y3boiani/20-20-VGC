@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { activeFormats, hasUnknown } from '@/lib/refresh/job';
+import { activeFormats, hasUnknown, refreshRunningSince } from '@/lib/refresh/job';
 import { readDays, readManifest } from '@/lib/refresh/compact';
 import { dataStore } from '@/lib/refresh/store';
 import { nextRefreshAt } from '@/lib/refresh/timer';
@@ -19,11 +19,16 @@ export async function GET() {
   await registryReady();
   const store = dataStore();
   const now = Date.now();
-  // On Vercel the daily cron refreshes (the in-process timer is off there).
-  const hours = Number(process.env.REFRESH_EVERY_HOURS ?? (process.env.VERCEL ? 24 : 6));
+  // On Vercel the GitHub Actions workflow refreshes every 6 hours (the in-process timer is off there).
+  const hours = Number(process.env.REFRESH_EVERY_HOURS ?? 6);
+  const who = process.env.VERCEL ? 'by the scheduled GitHub workflow' : 'while the app is running';
   const { current, previous, upcoming } = activeFormats();
   const reg = await readRegistry(store);
   const problems: Problem[] = [];
+  const runningSince = await refreshRunningSince(store, now);
+  if (runningSince) {
+    problems.push({ level: 'info', text: `A refresh is running now (started ${Math.max(1, Math.round((now - runningSince) / 60_000))} min ago). The numbers update when it finishes.` });
+  }
 
   const formats = await Promise.all([current, ...upcoming, previous].filter(f => !!f).map(async f => {
     const m = await readManifest(store, f!.id);
@@ -31,8 +36,8 @@ export async function GET() {
     const role = f === current ? 'current' : f === previous ? 'previous' : 'upcoming';
     if (role !== 'previous') {
       if (m.lastError) problems.push({ level: 'warn', text: `${f!.short}: the last refresh failed (${m.lastError}).` });
-      if (hours && m.lastRun && now - m.lastRun > 2 * hours * HOUR) problems.push({ level: 'warn', text: `${f!.short}: no refresh for ${ago(now - m.lastRun)} (it should run every ${hours} hours).` });
-      if (role === 'current' && m.watermark && now - m.watermark * 1000 > 24 * HOUR) problems.push({ level: 'warn', text: `${f!.short}: the newest game we have is ${ago(now - m.watermark * 1000)} old.` });
+      if (!runningSince && hours && m.lastRun && now - m.lastRun > 2 * hours * HOUR) problems.push({ level: 'warn', text: `${f!.short}: no refresh for ${ago(now - m.lastRun)} (it runs every ${hours} hours ${who}).` });
+      if (!runningSince && role === 'current' && m.watermark && now - m.watermark * 1000 > 24 * HOUR) problems.push({ level: 'warn', text: `${f!.short}: the newest game we have is ${ago(now - m.watermark * 1000)} old.` });
       if (hasUnknown(m.unknown)) {
         const u = m.unknown!;
         const names = [...u.species, ...u.items, ...u.moves, ...u.abilities];
@@ -64,6 +69,7 @@ export async function GET() {
 
   return NextResponse.json({
     everyHours: hours,
+    running: runningSince !== null,
     current: current.id,
     formats,
     problems,

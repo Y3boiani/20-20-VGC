@@ -2,18 +2,41 @@
 import { useEffect, useState } from 'react';
 
 interface Problem { level: 'warn' | 'info'; text: string }
+interface Status { problems?: Problem[]; running?: boolean }
 
-/** One line per thing worth knowing about our data: stale, a failed refresh, unknown names, a new regulation. */
+const POLL_MS = 20_000;
+
+/**
+ * One line per thing worth knowing about our data: stale, a failed refresh, unknown names, a new
+ * regulation. While a refresh runs it checks back, and says when the new numbers are ready.
+ */
 export function DataHealth() {
-  const [problems, setProblems] = useState<Problem[]>([]);
+  const [status, setStatus] = useState<Status>({});
+  const [finished, setFinished] = useState(false);
   useEffect(() => {
     let live = true;
-    fetch('/api/data-status').then(r => r.json()).then(j => { if (live) setProblems(j.problems ?? []); }).catch(() => {});
-    return () => { live = false; };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let wasRunning = false;
+    const load = () => fetch('/api/data-status').then(r => r.json()).then((j: Status) => {
+      if (!live) return;
+      setStatus(j);
+      if (wasRunning && !j.running) setFinished(true);
+      wasRunning = !!j.running;
+      if (j.running) timer = setTimeout(load, POLL_MS);
+    }).catch(() => {});
+    load();
+    return () => { live = false; clearTimeout(timer); };
   }, []);
-  if (!problems.length) return null;
+  const problems = finished ? (status.problems ?? []).filter(p => p.level === 'warn') : (status.problems ?? []);
+  if (!problems.length && !finished) return null;
   return (
-    <ul className="space-y-0.5 text-sm" aria-label="Data status">
+    <ul className="space-y-0.5 text-sm" aria-label="Data status" aria-live="polite">
+      {finished && (
+        <li className="text-good">
+          <span aria-hidden>✓ </span>The refresh finished.{' '}
+          <button type="button" className="font-semibold underline underline-offset-2" onClick={() => location.reload()}>Reload to see the new numbers</button>
+        </li>
+      )}
       {problems.map((p, i) => (
         <li key={i} className={p.level === 'warn' ? 'text-warn' : 'text-info'}>
           <span aria-hidden>{p.level === 'warn' ? '! ' : 'ⓘ '}</span>{p.text}

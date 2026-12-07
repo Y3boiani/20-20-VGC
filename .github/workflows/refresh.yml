@@ -1,0 +1,47 @@
+# Refreshes the meta every 6 hours: new Showdown ladder games, Smogon stats, tournament team
+# lists and the rule book, written to the object-storage bucket the site reads (see README).
+# Runs here rather than on Vercel because a catch-up run can take longer than Vercel allows.
+name: Meta refresh
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: meta-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      STORE_BUCKET: ${{ secrets.STORE_BUCKET }}
+    steps:
+      # Until the bucket secrets are added, every run is a quiet no-op instead of a failure.
+      - name: Check setup
+        if: env.STORE_BUCKET == ''
+        run: echo "::notice::Skipped. Add the STORE_* secrets to the repository to turn the meta refresh on (see README)."
+      - uses: actions/checkout@v4
+        if: env.STORE_BUCKET != ''
+      - uses: actions/setup-node@v4
+        if: env.STORE_BUCKET != ''
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: env.STORE_BUCKET != ''
+      - name: Refresh
+        if: env.STORE_BUCKET != ''
+        run: npm run refresh
+        env:
+          STORE_ENDPOINT: ${{ secrets.STORE_ENDPOINT }}
+          STORE_REGION: ${{ secrets.STORE_REGION || 'auto' }}
+          STORE_ACCESS_KEY_ID: ${{ secrets.STORE_ACCESS_KEY_ID }}
+          STORE_SECRET_ACCESS_KEY: ${{ secrets.STORE_SECRET_ACCESS_KEY }}
+          STORE_PREFIX: ${{ secrets.STORE_PREFIX }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

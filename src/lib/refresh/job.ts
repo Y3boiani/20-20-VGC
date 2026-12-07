@@ -15,7 +15,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { applyRegistry, CURRENT_FORMAT, FORMATS, previousOf, regulationKey, type VGCFormat } from '../formats';
-import { genFor, toID, type Generation } from '../dex';
+import { canonSpecies, genFor, toID, type Generation } from '../dex';
 import type { UsageData } from '../usage';
 import { readRegistry, writeRegistry } from '../registry';
 import { emptyRegistry, showdownFormats, updateRegulations, type FormatSource, type LifecycleResult } from './regulations';
@@ -86,7 +86,7 @@ export interface UnknownData { species: string[]; items: string[]; moves: string
 export function unknownGameData(gen: Generation, usage: UsageData): UnknownData {
   const out = { species: new Set<string>(), items: new Set<string>(), moves: new Set<string>(), abilities: new Set<string>() };
   for (const m of Object.values(usage.mons)) {
-    if (!gen.species.get(toID(m.name))) out.species.add(m.name);
+    if (!gen.species.get(toID(canonSpecies(m.name)))) out.species.add(m.name);
     for (const [x] of m.items) if (x && toID(x) !== 'nothing' && !gen.items.get(toID(x))) out.items.add(x);
     for (const [x] of m.moves) if (x && !gen.moves.get(toID(x))) out.moves.add(x);
     for (const [x] of m.abilities) if (x && toID(x) !== 'noability' && !gen.abilities.get(toID(x))) out.abilities.add(x);
@@ -260,6 +260,14 @@ export async function runRefresh(store: Store, options: RefreshOptions = {}): Pr
 }
 
 /** When the format was last refreshed (ms), or 0. */
+/** When the refresh holding the lock started, or null when none is running. */
+export async function refreshRunningSince(store: Store, now = Date.now()): Promise<number | null> {
+  try {
+    const held = JSON.parse((await store.get('locks/refresh.lock')) ?? 'null') as { until?: number } | null;
+    return held?.until && held.until > now ? held.until - LOCK_TTL : null;
+  } catch { return null; }
+}
+
 export async function lastRefresh(store: Store, formatId = CURRENT_FORMAT.id): Promise<number> {
   return (await readManifest(store, formatId)).lastRun;
 }

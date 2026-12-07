@@ -10,7 +10,7 @@
  * (ladder grinders, bots, Bo3 sets) counts once per day, so one person can't swing a trend.
  */
 import type { Generation } from '../dex';
-import { toID } from '../dex';
+import { canonSpecies, toID } from '../dex';
 import type { Dist, UsageData, UsageMon } from '../usage';
 import type { FullSet, ParsedBattle, SideID } from '../replay/types';
 import { megaFormeFor } from '../engine/belief';
@@ -44,7 +44,7 @@ export interface ReplayStats {
 }
 
 /** Bump when tallying changes, so the refresh job rebuilds day aggregates from raw replays. */
-export const AGG_SCHEMA = 2;
+export const AGG_SCHEMA = 3;
 
 export interface MonTally {
   teams: number; seen: number; sheets: number;
@@ -84,7 +84,7 @@ const dist = (m: Map<string, number>, total: number, limit: number): Dist =>
 
 /** Usage name for one team member: the Mega forme when its stone is known, else the species. */
 function usageName(gen: Generation, species: string, item?: string): string {
-  return (item && megaFormeFor(gen, species, item)) || species;
+  return (item && megaFormeFor(gen, species, item)) || canonSpecies(species);
 }
 
 export const dayOf = (time: number) => new Date(time * 1000).toISOString().slice(0, 10);
