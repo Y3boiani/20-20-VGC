@@ -5,28 +5,34 @@ The look of 20/20 VGC Analyser, and the rules every page follows. Tokens live in
 
 ## Subject
 
-A coach's review sheet for competitive Pokémon players: people who play the Champions VGC ladder
+A review sheet for competitive Pokémon players: people who play the Champions VGC ladder
 and tournaments and want to know whether they played well, separately from whether they won.
 The site's main job is to turn a Showdown replay link into a turn-by-turn verdict a player trusts.
 
-The design borrows from two things players already read every game: the in-game HP bar (the grade
-scale) and a coach's marked-up sheet (navy ink on cool paper, one red pen).
+The design borrows from what players already look at every game: Poké Balls (the two themes),
+the in-game HP bar (the grade scale), and the user's favourite Pokémon, Mega Sceptile, as mascot.
 
 ## Colour
 
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| `paper` | #f2f4f7 | #121a33 | Page background. Flat: no glows, no dot grid. |
-| `panel` / `panel2` | #ffffff / #e9edf2 | #1a2342 / #232d52 | Panels, inputs, quiet fills. |
-| `ink` | #17203a | #e6eaf5 | Text, rules, the selected outline. Navy, not black. |
-| `muted` | #59637a | #9aa5c4 | Secondary text, row labels. |
-| `accent` | #d33a1a | #ff7a5c | Capture-ball red: actions only (buttons, links on hover, focus). |
-| `info` | #2b4fd8 | #8fa8ff | Data: charts, what was actually played. |
-| `luck` | #7a4fc9 | #b597f2 | Dice and luck, nothing else. |
-| `good` / `warn` / `bad` | | | Status, always with an icon or words. |
-| `g-best` … `g-blunder` | green → yellow → red | | Grades, on the HP-bar scale. `g-none` grey for "nothing to grade". |
+Two themes, each a Poké Ball. The page background is the ball's shell (a gradient fixed behind the
+content); panels sit on it solid, with a hairline.
 
-Red is never data and blue is never an action. A colour is never the only signal.
+| Token | Day: Premier Ball | Night: Dusk Ball | Use |
+|---|---|---|---|
+| background | pearl white sheen, a faint red glow top right | deep forest green glow top left, fading to near-black | `--bg`, fixed behind everything |
+| `paper` | #f4f5f8 | #08120d | Base colour under the gradient. |
+| `panel` / `panel2` | #ffffff / #eef0f4 | #0f1d16 / #16291f | Panels, inputs, quiet fills. |
+| `ink` | #1c1f2a | #e4efe8 | Text, rules, the selected outline. |
+| `muted` | #5b6072 | #93ab9e | Secondary text, row labels. |
+| `accent` | #d8262e premier red | #ff8f4a ember orange | Actions only: buttons, links on hover, focus, and the band under the top bar. |
+| `info` | #2b5fd8 | #6fc3df | Data: charts, what was actually played. |
+| `luck` | #7a4fc9 | #b597f2 | Dice and luck, nothing else. |
+| `leaf` | #2fae5b | #5fe08a | Mega Sceptile's Leaf Blade (the home entrance) only. |
+| `good` / `warn` / `bad` | | | Status, always with an icon or words. |
+| `g-best` … `g-blunder` | green → yellow → red | brighter by a step | Grades, on the HP-bar scale in both themes. `g-none` for "nothing to grade". |
+
+The accent is never data and info is never an action. A colour is never the only signal.
+The theme switch shows the two balls (`BallIcon.tsx`).
 
 ## Type
 
@@ -41,9 +47,11 @@ highlighted word in a headline.
 
 ## Surfaces
 
-- Panels are flat: `.card` is a hairline border on `panel`, no shadow.
+- The background gradient belongs to the theme (`--bg`); never add per-section glows.
+- Panels are solid: `.card` is a hairline border on `panel`, no shadow.
 - Something you can click darkens its hairline to ink on hover (`.lift`); it doesn't jump.
 - Only things that float above the page get a shadow (`.float`, popovers, the editor drawer).
+- The top bar sits on a 3 px accent band, like the ring around a Poké Ball.
 - `.band` tints a full-width strip to group a section. Use it at most once per page.
 - Radius: 6 px for panels and controls; 2 px for grade cells, so they read as HP-bar segments.
 
@@ -54,10 +62,18 @@ cells, with "their call" and "luck" lanes under it. It appears on the home page 
 `SampleGame.tsx`, built by `scripts/gen-sample-game.ts`) and at the top of every review. Spend
 boldness there; keep everything around it quiet.
 
+## The mascot
+
+Mega Sceptile (Showdown's animated sprite, `Mascot.tsx`) stands beside the home headline at 2x with
+crisp pixels; on phones it tucks into the headline's top-right corner at 1x. On the first visit of a
+session it drops in, a Leaf Blade slash sweeps from it across the hero, and the example strip is
+revealed behind the slash (`.intro-*` in globals.css). A head script (`INTRO_SCRIPT`) skips the
+entrance on reloads. Hovering makes it hop. The mascot appears on the home page only.
+
 ## Motion
 
-Under 300 ms and off for reduced motion. Motion answers something the person did (a popover opens,
-a Pokémon joins the team, a drawer slides in). Nothing animates on page load.
+Each step under 300 ms and off for reduced motion (everything then shows at once, still). Motion
+answers something the person did, with one exception: the home entrance, once per visit.
 
 ## Words
 

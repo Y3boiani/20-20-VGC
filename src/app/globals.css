@@ -1,88 +1,101 @@
 @import "tailwindcss";
 
-/* Day is Solrock, night is Lunatone: the toggle sets data-theme on <html>. */
+/* Day is a Premier Ball, night a Dusk Ball: the toggle sets data-theme on <html>. */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /*
- * Coach's sheet: navy ink on cool paper. Capture-ball red is the brand accent (actions, links,
- * selection); cobalt "info" is for data (charts, what was actually played). Grades borrow the
- * in-game HP bar scale.
+ * Day, Premier Ball: pearl white with a thin red band. Premier red is the action colour (buttons,
+ * links, focus, the band under the top bar); blue "info" is for data (charts, what was played).
+ * Grades keep the in-game HP bar scale in both themes.
  */
 @theme {
-  --color-paper: #f2f4f7;
+  --color-paper: #f4f5f8;
   --color-panel: #ffffff;
-  --color-panel2: #e9edf2;
-  --color-line: #ccd3de;
-  --color-ink: #17203a;
+  --color-panel2: #eef0f4;
+  --color-line: #d9dce5;
+  --color-ink: #1c1f2a;
   --color-on-ink: #ffffff;
-  --color-muted: #59637a;
-  --color-accent: #d33a1a;
-  --color-accent-hover: #b02e12;
+  --color-muted: #5b6072;
+  --color-accent: #d8262e;
+  --color-accent-hover: #b51d24;
   --color-on-accent: #ffffff;
-  --color-info: #2b4fd8;
+  --color-info: #2b5fd8;
   --color-good: #1f9248;
   --color-warn: #b98600;
   --color-bad: #c92c3a;
   --color-luck: #7a4fc9;
+  --color-leaf: #2fae5b;
 
   --color-g-best: #1f9248;
   --color-g-good: #74a82a;
   --color-g-inacc: #d8a000;
   --color-g-mistake: #de6b1a;
   --color-g-blunder: #c92c3a;
-  --color-g-none: #b7bfcc;
+  --color-g-none: #c3c7d1;
 
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Night: a deep indigo sky rather than black; grades brighten a step to hold contrast. */
+/*
+ * Night, Dusk Ball: deep forest green fading to near-black, an ember-orange accent, sky-teal for
+ * data. Grades brighten a step to hold contrast.
+ */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-paper: #121a33;
-  --color-panel: #1a2342;
-  --color-panel2: #232d52;
-  --color-line: #36426e;
-  --color-ink: #e6eaf5;
-  --color-on-ink: #121a33;
-  --color-muted: #9aa5c4;
-  --color-accent: #ff7a5c;
-  --color-accent-hover: #ff9a82;
-  --color-on-accent: #1a0f0d;
-  --color-info: #8fa8ff;
+  --color-paper: #08120d;
+  --color-panel: #0f1d16;
+  --color-panel2: #16291f;
+  --color-line: #274334;
+  --color-ink: #e4efe8;
+  --color-on-ink: #08120d;
+  --color-muted: #93ab9e;
+  --color-accent: #ff8f4a;
+  --color-accent-hover: #ffad7a;
+  --color-on-accent: #1d0d03;
+  --color-info: #6fc3df;
   --color-good: #4cc47c;
   --color-warn: #e8bb3c;
   --color-bad: #ff7380;
   --color-luck: #b597f2;
+  --color-leaf: #5fe08a;
 
   --color-g-best: #36ad60;
   --color-g-good: #8fc23e;
   --color-g-inacc: #e2b21c;
   --color-g-mistake: #ec7f30;
   --color-g-blunder: #e24a5c;
-  --color-g-none: #4b577d;
+  --color-g-none: #2b4538;
 }
 
 /*
- * Flat on purpose: no glows, no dot grid, no shadow under every card. Panels are paper with a
- * hairline; the only things that float (popovers, the editor drawer) get a shadow. Bands tint a
- * whole strip of the page to group a section.
+ * The page is the ball's shell: a pearl sheen by day, a green dusk glow by night, fixed behind
+ * the content. Panels are solid on top of it with a hairline; only floating layers get a shadow.
  */
 :root {
+  --bg:
+    radial-gradient(70rem 40rem at 8% -12%, #ffffff, transparent 62%),
+    radial-gradient(55rem 32rem at 105% -5%, color-mix(in oklab, var(--color-accent) 7%, transparent), transparent 65%),
+    linear-gradient(to bottom, #f7f8fb, #eceef3);
   --band: color-mix(in oklab, var(--color-info) 6%, transparent);
   --band-accent: color-mix(in oklab, var(--color-accent) 5%, transparent);
-  --shadow-float: 0 2px 6px rgb(23 32 58 / 0.08), 0 16px 32px -12px rgb(23 32 58 / 0.25);
+  --shadow-float: 0 2px 6px rgb(28 31 42 / 0.08), 0 16px 32px -12px rgb(28 31 42 / 0.25);
 }
 :root[data-theme="dark"] {
-  --band: color-mix(in oklab, var(--color-info) 10%, transparent);
+  --bg:
+    radial-gradient(72rem 46rem at -4% -14%, #1d4d31, transparent 62%),
+    radial-gradient(48rem 34rem at 108% 6%, color-mix(in oklab, var(--color-accent) 11%, transparent), transparent 65%),
+    linear-gradient(to bottom, #0b1912, #050807 70%);
+  --band: color-mix(in oklab, var(--color-info) 8%, transparent);
   --band-accent: color-mix(in oklab, var(--color-accent) 8%, transparent);
-  --shadow-float: 0 2px 6px rgb(0 0 0 / 0.3), 0 16px 32px -12px rgb(0 0 0 / 0.6);
+  --shadow-float: 0 2px 6px rgb(0 0 0 / 0.35), 0 16px 32px -12px rgb(0 0 0 / 0.7);
 }
 
 html, body { background: var(--color-paper); color: var(--color-ink); }
 body { font-feature-settings: "tnum" 1; isolation: isolate; overflow-x: clip; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--bg); }
 
-/* The top bar: a plain panel; the ink rule under it does the work. */
-.masthead { background: var(--color-panel); }
+/* The top bar: a solid panel sitting on the ball's band (premier red by day, ember by night). */
+.masthead { background: var(--color-panel); border-bottom: 3px solid var(--color-accent); }
 
 /* A full-width tinted strip behind a section (the content keeps its column). */
 .band, .band-accent { position: relative; isolation: isolate; }
@@ -121,6 +134,20 @@ body { font-feature-settings: "tnum" 1; isolation: isolate; overflow-x: clip; }
 @keyframes slide-in { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
+/*
+ * Home entrance, once per visit: Mega Sceptile drops in, a Leaf Blade slash sweeps across, and the
+ * example strip is revealed behind it. Each step is under 300 ms; the head script marks it seen.
+ */
+@keyframes drop-in { 0% { transform: translateY(-56px) scale(0.92); opacity: 0; } 70% { transform: translateY(5px); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes slash { 0% { clip-path: inset(0 0 100% 0); opacity: 1; } 60% { clip-path: inset(0 0 0 0); opacity: 1; } 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+:root:not([data-intro="seen"]) .intro-drop { animation: drop-in 280ms cubic-bezier(0.2, 0.8, 0.3, 1.15) 120ms both; }
+:root:not([data-intro="seen"]) .intro-slash { animation: slash 300ms ease-out 420ms both; }
+:root:not([data-intro="seen"]) .intro-reveal { animation: reveal 280ms ease-out 560ms both; }
+.intro-slash { opacity: 0; }
+.mascot:hover { animation: hop 280ms ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
+  .intro-drop, .intro-reveal, .intro-slash, .mascot:hover { animation: none !important; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

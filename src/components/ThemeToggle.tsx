@@ -1,6 +1,6 @@
 'use client';
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import { Sprite } from './ui';
+import { BallIcon } from './BallIcon';
 import { THEME_KEY, type Theme } from '@/lib/theme';
 
 const listeners = new Set<() => void>();
@@ -12,12 +12,12 @@ function apply(theme: Theme) {
   listeners.forEach(l => l());
 }
 
-const OPTIONS: Array<{ theme: Theme; species: string; label: string }> = [
-  { theme: 'light', species: 'Solrock', label: 'Day' },
-  { theme: 'dark', species: 'Lunatone', label: 'Night' },
+const OPTIONS: Array<{ theme: Theme; ball: 'premier' | 'dusk'; ballName: string; label: string }> = [
+  { theme: 'light', ball: 'premier', ballName: 'Premier Ball', label: 'Day' },
+  { theme: 'dark', ball: 'dusk', ballName: 'Dusk Ball', label: 'Night' },
 ];
 
-/** Day/night bar: Solrock lights the page, Lunatone darkens it. */
+/** Day/night switch: a Premier Ball for the light theme, a Dusk Ball for the dark one. */
 export function ThemeToggle() {
   const theme = useSyncExternalStore(subscribe, current, () => 'light' as Theme);
 
@@ -41,9 +41,9 @@ export function ThemeToggle() {
         const on = theme === o.theme;
         return (
           <button key={o.theme} role="radio" aria-checked={on} onClick={() => choose(o.theme)}
-            title={`${o.label} theme (${o.species})`}
-            className={`flex items-center gap-1 rounded-full py-0.5 pl-0.5 pr-3 text-sm font-medium transition-colors ${on ? 'bg-panel text-ink shadow-[inset_0_0_0_1.5px_var(--color-ink)]' : 'text-muted hover:text-ink'}`}>
-            <span className={`-my-3.5 -ml-2 -mr-0.5 transition-[filter,opacity] ${on ? '' : 'opacity-60 grayscale'}`}><Sprite species={o.species} size={52} /></span>
+            title={`${o.label} theme (${o.ballName})`}
+            className={`flex items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-sm font-medium transition-colors ${on ? 'bg-panel text-ink shadow-[inset_0_0_0_1.5px_var(--color-ink)]' : 'text-muted hover:text-ink'}`}>
+            <span className={`transition-[filter,opacity] ${on ? '' : 'opacity-60 grayscale'}`}><BallIcon ball={o.ball} /></span>
             {o.label}
           </button>
         );

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Archivo } from 'next/font/google';
 import { NavLinks } from '@/components/NavLinks';
-import { THEME_SCRIPT } from '@/lib/theme';
+import { INTRO_SCRIPT, THEME_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
 const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo', display: 'swap' });
@@ -15,10 +15,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" data-theme="light" className={archivo.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: `${THEME_SCRIPT};${INTRO_SCRIPT}` }} />
       </head>
       <body className="min-h-screen antialiased">
-        <header className="masthead border-b-2 border-ink">
+        <header className="masthead">
           <NavLinks />
         </header>
         <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
