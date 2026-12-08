@@ -1,13 +1,14 @@
-# Refreshes the meta every 6 hours: new Showdown ladder games, Smogon stats, tournament team
-# lists and the rule book, written to the object-storage bucket the site reads (see README).
+# Refreshes the meta: new Showdown ladder games, Smogon stats, tournament team lists and the rule
+# book, written to the object-storage bucket the site reads (see README).
 # Runs here rather than on Vercel because a catch-up run can take longer than Vercel allows.
 name: Meta refresh
 
 on:
   schedule:
-    # Every 6 hours. If scheduled runs stop appearing (GitHub can drop a schedule after a history
-    # rewrite), changing this line and pushing registers it again.
-    - cron: '17 */6 * * *'
+    # Tried every hour, but a scheduled run only refreshes once the data is 5 hours old (about a
+    # minute otherwise). GitHub runs schedules on a best-effort basis: under load it starts them
+    # late or skips them, so one attempt every 6 hours could leave the data a day old.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -16,6 +17,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write # only for the keep-alive step below
 
 jobs:
   refresh:
@@ -24,6 +26,12 @@ jobs:
     env:
       STORE_BUCKET: ${{ secrets.STORE_BUCKET }}
     steps:
+      # GitHub turns off schedules in a repository with no commits for 60 days. The refresh writes
+      # to the bucket, not the repo, so each run switches its own schedule back on.
+      - name: Keep the schedule on
+        run: gh workflow enable refresh.yml -R "$GITHUB_REPOSITORY" || echo "::warning::Couldn't re-enable the schedule."
+        env:
+          GH_TOKEN: ${{ github.token }}
       # Until the bucket secrets are added, every run is a quiet no-op instead of a failure.
       - name: Check setup
         if: env.STORE_BUCKET == ''
@@ -37,9 +45,10 @@ jobs:
           cache: npm
       - run: npm ci
         if: env.STORE_BUCKET != ''
+      # A scheduled run skips when the data is fresh; "Run workflow" always refreshes.
       - name: Refresh
         if: env.STORE_BUCKET != ''
-        run: npm run refresh
+        run: npm run refresh ${{ github.event_name == 'schedule' && '-- --if-older-than 5' || '' }}
         env:
           STORE_ENDPOINT: ${{ secrets.STORE_ENDPOINT }}
           STORE_REGION: ${{ secrets.STORE_REGION || 'auto' }}

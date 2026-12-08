@@ -1,15 +1,19 @@
 /**
  * One pass of the meta refresh (see src/lib/refresh/job.ts). A server cron or Windows Task
  * Scheduler can run this; the app also runs it on a timer while it's up. When hosted, the GitHub
- * Actions workflow (.github/workflows/refresh.yml) runs it every 6 hours against the bucket.
+ * Actions workflow (.github/workflows/refresh.yml) tries it every hour against the bucket
+ * and refreshes once the data is 5 hours old.
  *
  *   npm run refresh                     fetch games since the last run, compact, rebuild
  *   npm run refresh -- --no-fetch       rebuild from what's stored, no network
+ *   npm run refresh -- --if-older-than 5  only if the data is at least 5 hours old
  *   npm run ingest                      same, but sample past days again (backfill)
  *   npm run ingest -- --days 14 --cap 300 --min-rating 1200
  */
 import nextEnv from '@next/env';
-import { runRefresh } from '../src/lib/refresh/job';
+import { applyRegistry } from '../src/lib/formats';
+import { readRegistry } from '../src/lib/registry';
+import { lastRefresh, runRefresh } from '../src/lib/refresh/job';
 import { dataStore } from '../src/lib/refresh/store';
 
 const args = process.argv.slice(2);
@@ -22,6 +26,18 @@ async function main(): Promise<number> {
   if (process.env.GITHUB_ACTIONS && !process.env.STORE_BUCKET) {
     console.error('STORE_BUCKET is not set: add the STORE_* secrets to the repository (see README).');
     return 1;
+  }
+  // --if-older-than <hours>: skip unless the current format's data is at least that old. The
+  // workflow tries every hour, since GitHub delays and sometimes drops scheduled runs.
+  const minAge = num('if-older-than');
+  if (minAge !== undefined) {
+    applyRegistry(await readRegistry(dataStore()));
+    const last = await lastRefresh(dataStore());
+    const hours = (Date.now() - last) / 3_600_000;
+    if (last && hours < minAge) {
+      console.log(`Not due: last refresh ${hours.toFixed(1)} h ago (refreshing once it's ${minAge} h old).`);
+      return 0;
+    }
   }
   const r = await runRefresh(dataStore(), {
     noFetch: args.includes('--no-fetch'),
