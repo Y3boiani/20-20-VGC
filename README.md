@@ -34,7 +34,7 @@ only on what the player could know when they clicked.
 - **Their call and the dice are kept apart.** Each turn reports three separate things: how good
   your choice was, how much the opponent's choice helped or hurt you, and how much luck (crits,
   misses, damage rolls, speed ties) moved the game.
-- **Built on real data, refreshed every 6 hours.** Usage, sets, cores and speed tiers come from
+- **Built on real data, refreshed about every 5 hours.** Usage, sets, cores and speed tiers come from
   Smogon's monthly stats blended with ladder games and tournament team lists the app collects itself.
 
 It is made for **Pokémon Champions VGC** (Regulations M-A to M-D, and new ones as Showdown adds
@@ -59,7 +59,7 @@ graph TD
         SF["Showdown formats config<br/>new regulations"]
     end
 
-    subgraph Refresh["Meta refresh (GitHub Actions, every 6 h)"]
+    subgraph Refresh["Meta refresh (GitHub Actions, about every 5 h)"]
         F["Fetch new games<br/>since the last run"]
         T["Tally each day<br/>usage, sets, partners, leads"]
         C["Compact replays older<br/>than 14 days into day totals"]
@@ -260,12 +260,15 @@ when one is running.
 ### Hosting on Vercel
 
 Vercel serves the site. The data lives in an S3-compatible bucket, and a GitHub Actions workflow
-(`.github/workflows/refresh.yml`) refreshes it every 6 hours. The refresh runs on GitHub because
+(`.github/workflows/refresh.yml`) refreshes it. The workflow wakes every hour and refreshes once
+the data is 5 hours old (otherwise it stops within a minute), because GitHub starts scheduled runs
+late or skips them when it's busy. Each run also switches its own schedule back on, since GitHub
+turns schedules off in a repository with no commits for 60 days. The refresh runs on GitHub because
 catching up on a day of games can take over 10 minutes, and Vercel stops functions after 5.
 
 ```mermaid
 graph LR
-    GA["GitHub Actions<br/>every 6 h"] -- writes --> BK[("S3 bucket")]
+    GA["GitHub Actions<br/>hourly check,<br/>refresh at 5 h old"] -- writes --> BK[("S3 bucket")]
     BK -- reads --> VC["Vercel<br/>vgcanalyzer.vercel.app"]
     GH["git push to main"] -- deploys --> VC
 ```
@@ -288,6 +291,18 @@ graph LR
 4. **Import the repository in Vercel** and add the same variables under Environment Variables.
 5. **Deploy.** `/api/data-status` shows how fresh the data is. If the bucket variables are missing,
    the site says so plainly instead of failing.
+6. **Add an outside trigger** (recommended). GitHub's own schedule can go hours without firing, so a
+   free [cron-job.org](https://cron-job.org) job starts the workflow every hour through the GitHub
+   API; the run stops within a minute unless the data is 5 hours old.
+   - Create a fine-grained token (GitHub, Settings, Developer settings, Fine-grained tokens) for
+     this repository only, with **Actions: Read and write** and nothing else.
+   - In cron-job.org, create a job: URL
+     `https://api.github.com/repos/<owner>/<repo>/actions/workflows/refresh.yml/dispatches`,
+     every hour, method `POST`, headers `Authorization: Bearer <token>`,
+     `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`,
+     `Content-Type: application/json`, body `{"ref":"main","inputs":{"if_older_than":"5"}}`.
+     GitHub answers `204` when the run is queued.
+   - The token expires; make a new one before then and paste it into the job.
 
 ---
 
@@ -341,7 +356,7 @@ What's covered:
 | `src/lib/llm/` | Gemini calls: coach reviews, team narration, brief parsing |
 | `src/lib/saved.ts`, `share.ts` | Browser-saved teams and share links |
 | `scripts/` | `refresh`, `calibrate`, `eval-sets`, `push-data`, sprite generation |
-| `.github/workflows/refresh.yml` | The 6-hourly meta refresh |
+| `.github/workflows/refresh.yml` | The meta refresh (hourly check, refreshes once data is 5 h old) |
 
 </details>
 

@@ -9,7 +9,14 @@ on:
     # minute otherwise). GitHub runs schedules on a best-effort basis: under load it starts them
     # late or skips them, so one attempt every 6 hours could leave the data a day old.
     - cron: '17 * * * *'
+  # Also started from outside (cron-job.org, every hour, see README) through the GitHub API with
+  # if_older_than=5, because GitHub's own schedule alone proved unreliable.
   workflow_dispatch:
+    inputs:
+      if_older_than:
+        description: 'Only refresh if the data is at least this many hours old (empty = always)'
+        required: false
+        default: ''
 
 concurrency:
   group: meta-refresh
@@ -45,11 +52,21 @@ jobs:
           cache: npm
       - run: npm ci
         if: env.STORE_BUCKET != ''
-      # A scheduled run skips when the data is fresh; "Run workflow" always refreshes.
+      # A scheduled run skips when the data is fresh, and so does an outside trigger that passes
+      # if_older_than; "Run workflow" with the box left empty always refreshes.
       - name: Refresh
         if: env.STORE_BUCKET != ''
-        run: npm run refresh ${{ github.event_name == 'schedule' && '-- --if-older-than 5' || '' }}
+        run: |
+          if [ "$EVENT" = schedule ]; then AGE=5; fi
+          if [ -n "$AGE" ]; then
+            case "$AGE" in *[!0-9.]*) echo "::error::if_older_than must be a number"; exit 1;; esac
+            npm run refresh -- --if-older-than "$AGE"
+          else
+            npm run refresh
+          fi
         env:
+          EVENT: ${{ github.event_name }}
+          AGE: ${{ inputs.if_older_than }}
           STORE_ENDPOINT: ${{ secrets.STORE_ENDPOINT }}
           STORE_REGION: ${{ secrets.STORE_REGION || 'auto' }}
           STORE_ACCESS_KEY_ID: ${{ secrets.STORE_ACCESS_KEY_ID }}
