@@ -43,9 +43,9 @@ jobs:
       - name: Check setup
         if: env.STORE_BUCKET == ''
         run: echo "::notice::Skipped. Add the STORE_* secrets to the repository to turn the meta refresh on (see README)."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.STORE_BUCKET != ''
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: env.STORE_BUCKET != ''
         with:
           node-version: 22
